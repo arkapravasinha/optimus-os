@@ -24,51 +24,118 @@ Optimus OS is an operating system, not an app on top of one. The Pi starts strai
 
 ## Try it on Windows, Mac or Linux
 
-You don't need a Raspberry Pi. Optimus OS runs in your web browser, inside [Docker](https://www.docker.com/products/docker-desktop/). Install and start Docker first, then run one line.
+You don't need a Raspberry Pi. Optimus OS runs in your web browser, inside Docker. You need about 4 GB of free disk space.
 
-**Mac or Linux**, in a terminal:
+### Windows 10 or 11
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), or run `winget install Docker.DockerDesktop` in PowerShell. Restart Windows if it asks you to.
+2. Open Docker Desktop and wait until it says that the engine is running.
+3. Open **PowerShell** from the Start menu and run:
+
+   ```powershell
+   irm https://raw.githubusercontent.com/arkapravasinha/optimus-os/main/install/install.ps1 | iex
+   ```
+
+### Mac
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), for Apple silicon or Intel. With Homebrew: `brew install --cask docker`.
+2. Open Docker and wait until it says that the engine is running.
+3. Open **Terminal** and run:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/arkapravasinha/optimus-os/main/install/install.sh | sh
+   ```
+
+### Linux
+
+1. Install [Docker Engine](https://docs.docker.com/engine/install/) with its Compose plugin, and [allow your account to use it](https://docs.docker.com/engine/install/linux-postinstall/).
+2. In a terminal, run:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/arkapravasinha/optimus-os/main/install/install.sh | sh
+   ```
+
+### Then, on every computer
+
+Your browser opens <http://localhost:6080>. Only your computer can reach that page.
+
+1. Choose a password for this copy, or "Not now".
+2. Choose "Set up a model", then a service and its API key. Or pick "On your network" to use [Ollama](https://ollama.com) on the same computer, without a key. On Linux, Ollama must also accept connections from Docker (`OLLAMA_HOST=0.0.0.0`, behind a firewall).
+3. Ask for something: "Lunch with Maya tomorrow at 1, remind me an hour before."
+
+This version has no sound, microphone, Wi-Fi or Bluetooth. Its container gets extra rights, because the browser and the shell tool build their own sandboxes inside it.
+
+<details>
+<summary><b>Stop, update or uninstall</b></summary>
+
+To start it again or to **update**, run the installation line again.
+
+On a **Mac or Linux**:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/arkapravasinha/optimus-os/main/install/install.sh | sh
+# Stop. Your settings and files are kept
+curl -fsSL https://raw.githubusercontent.com/arkapravasinha/optimus-os/main/install/install.sh | sh -s -- stop
 ```
 
-**Windows 10 or 11**, in PowerShell:
+```bash
+# Uninstall. Your settings and files are kept
+curl -fsSL https://raw.githubusercontent.com/arkapravasinha/optimus-os/main/install/install.sh | sh -s -- uninstall
+```
+
+```bash
+# Uninstall and erase everything you made in it
+curl -fsSL https://raw.githubusercontent.com/arkapravasinha/optimus-os/main/install/install.sh | sh -s -- uninstall --erase
+```
+
+On **Windows**, choose what to do in the first line, then run the second. The choices are `stop`, `uninstall` (keeps your settings and files) and `erase` (removes them too):
 
 ```powershell
+$env:OPTIMUS_COMMAND = 'stop'
 irm https://raw.githubusercontent.com/arkapravasinha/optimus-os/main/install/install.ps1 | iex
 ```
 
-It opens <http://localhost:6080>, which only your computer can reach. Then:
+</details>
 
-1. Choose a password for this copy, or "Not now".
-2. Choose "Set up a model", then a service and its API key. Or pick "On your network" to use [Ollama](https://ollama.com) on the same computer, without a key.
-3. Ask for something: "Lunch with Maya tomorrow at 1, remind me an hour before."
+<details>
+<summary><b>If something goes wrong</b></summary>
 
-| | Mac or Linux | Windows |
-|---|---|---|
-| Stop | `curl -fsSL …/install.sh \| sh -s -- stop` | `$env:OPTIMUS_COMMAND='stop'`, then the line above |
-| Update | run the line above again | run the line above again |
-| Uninstall, keeping your files | `… \| sh -s -- uninstall` | `$env:OPTIMUS_COMMAND='uninstall'` |
-| Uninstall and erase everything | `… \| sh -s -- uninstall --erase` | `$env:OPTIMUS_COMMAND='erase'` |
+| Message | What to do |
+|---|---|
+| Docker is missing, or not running | Install or open Docker Desktop, wait until its engine runs, then run the line again |
+| It did not start, or did not answer | Another program may use port 6080. Choose another one. Mac or Linux: put `export PORT=6090` on a line before the command. Windows: `$env:PORT = '6090'` |
+| Could not download | Check the internet connection. Company networks sometimes block `ghcr.io` or `github.com` |
 
-This version has no sound, microphone, Wi-Fi or Bluetooth. Its container gets extra rights, because the browser and the shell tool build their own sandboxes inside it. On Linux, Ollama must also accept connections from Docker (`OLLAMA_HOST=0.0.0.0`, behind a firewall).
+Still stuck? [Open an issue](https://github.com/arkapravasinha/optimus-os/issues/new) with the message you see.
+
+</details>
 
 ## Put it on a Raspberry Pi 4
 
-**On a fresh card.** This erases the card.
+You need a Raspberry Pi 4 with 2 GB of memory or more, and a card of 8 GB or more.
 
-1. Download `optimus-os.img.xz` from the [latest release](https://github.com/arkapravasinha/optimus-os/releases/latest).
-2. Write it with [Raspberry Pi Imager](https://www.raspberrypi.com/software/): choose "Use custom", and no customisation.
-3. Open the card's `OPTIMUS` volume and fill in `optimus-setup.txt`: Wi-Fi name, password and country.
-4. Start the Pi and choose a password on its screen.
+### On a fresh card
 
-**On an existing Raspberry Pi OS Lite** (64-bit, Debian 13). Your files stay. On the Pi:
+This erases the card.
+
+1. Download **`optimus-os.img.xz`** from the [latest release](https://github.com/arkapravasinha/optimus-os/releases/latest) (about 600 MB).
+2. Open [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (Windows, Mac or Linux). Choose your Pi, then "Use custom" and the file you downloaded, then your card. Say no to customisation. You don't need to unpack the file.
+3. When it is done, take the card out and put it in again. Open the volume named **`OPTIMUS`** and fill in **`optimus-setup.txt`** with any text editor: Wi-Fi name, password and country.
+4. Put the card in the Pi and switch it on. Choose a password on its screen.
+5. Open Settings, Models and choose a service, or Ollama on your network.
+
+### On an existing Raspberry Pi OS Lite
+
+For the 64-bit version based on Debian 13. Your files stay, and your account keeps its password. On the Pi, run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/arkapravasinha/optimus-os/main/install/install.sh | sh -s -- pi
 ```
 
-Without a monitor, see the Pi's screen from a Mac with `./connect.command user@address`. It goes through SSH and opens no other network port. `./local-model.command user@address` lets the Pi use the models in Ollama on that Mac.
+When it is finished, restart with `sudo reboot`.
+
+### Without a monitor
+
+On a fresh card, also fill in `ssh_key` in `optimus-setup.txt` with your public SSH key; the account is called `optimus`. Then, on a Mac, download this repository and run `./connect.command optimus@address`, with the Pi's address in your network, to see its screen. It goes through SSH and opens no other network port. `./local-model.command optimus@address` lets the Pi use the models in Ollama on that Mac.
 
 ## What it does
 
