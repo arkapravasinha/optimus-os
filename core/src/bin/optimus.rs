@@ -21,7 +21,8 @@ optimus mode everything       ask nothing for an hour, not even before spending,
 optimus lock                  lock the screen
 optimus password              choose or change the password that opens it
 optimus history               what was done, and who approved it
-optimus key <name>            save an API key";
+optimus key <name>            save an API key
+optimus version               which version this is";
 
 fn connect() -> Result<UnixStream, String> {
     UnixStream::connect(util::socket_path()).map_err(|_| "Optimus is not running. Start it with: systemctl --user start optimusd".into())
@@ -163,6 +164,7 @@ fn go() -> Result<(), String> {
     let w: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     match w.as_slice() {
         ["help" | "--help" | "-h"] => println!("{HELP}"),
+        ["version" | "--version" | "-V"] => println!("Optimus OS {}", env!("CARGO_PKG_VERSION")),
         ["stop"] => println!("{}", plain(&one(json!({"op": "stop"}))?["text"])),
         ["screen-relay", listen, inner, file] => optimus::screen::relay(listen, inner, file)?,
         ["lock"] => println!("{}", plain(&one(json!({"op": "lock"}))?["text"])),

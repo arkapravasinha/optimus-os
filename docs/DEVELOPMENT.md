@@ -38,3 +38,17 @@ Needs Docker on a computer with an ARM processor (Apple Silicon, or ARM Linux). 
 | `dev/boot-test.sh [folder]` | Starts the image in an emulated Pi 4 and checks it |
 
 The design is in [DESIGN.md](DESIGN.md). The interface uses [Slint](https://slint.dev), whose licence matters if you distribute this: GPLv3, royalty-free with attribution, or commercial.
+
+## Versions and releases
+
+Releases publish themselves. After a push to `main` whose tests pass, GitHub works out the next version, builds everything, starts the card image in an emulated Raspberry Pi 4, installs the container the way people will, and only then creates the tag and the release with its files. A push that changes nothing people install, such as documents or tests, publishes nothing.
+
+The commit messages choose the number:
+
+| Message | From 0.1.0 | From 1.0.0 |
+|---|---|---|
+| `Fix the clock` (anything else) | 0.1.1 | 1.0.1 |
+| `feat: play radio stations` | 0.2.0 | 1.1.0 |
+| `feat!: new settings file`, or `BREAKING CHANGE` in the text | 0.2.0 | 2.0.0 |
+
+To choose it yourself, such as for 1.0.0, or to build and test without publishing: Actions, Release, "Run workflow". `optimus version` says which version is running. The number is written into the source during the build only, so the files here always say 0.1.0.

@@ -1,13 +1,40 @@
-# Publishes a version: push a tag such as v0.1.0. Started by hand, it builds and tests the same files without publishing them.
+# Publishes a new version by itself when the tests of a push to main have passed and something people install has changed.
+# dev/version.sh chooses the number. Started by hand, it only builds and tests the files, unless "publish" is ticked.
 name: Release
 on:
-  push: { tags: ["v*"] }
+  workflow_run: { workflows: [Tests], types: [completed], branches: [main] }
   workflow_dispatch:
+    inputs:
+      step: { description: "Which part of the version number goes up", type: choice, options: [auto, patch, minor, major], default: auto }
+      publish: { description: "Publish it, if its tests have passed", type: boolean, default: false }
 permissions: { contents: read }
+concurrency: { group: release }
 env: { IMAGE: "ghcr.io/${{ github.repository }}" }
 jobs:
+  version:
+    name: Version
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read }
+    outputs: { version: "${{ steps.v.outputs.version }}", publish: "${{ steps.v.outputs.publish }}", sha: "${{ steps.v.outputs.sha }}" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ github.event.workflow_run.head_sha || github.sha }}", fetch-depth: 0 }
+      - id: v
+        env: { GH_TOKEN: "${{ github.token }}", STEP: "${{ inputs.step || 'auto' }}", PUBLISH: "${{ github.event_name == 'workflow_run' || inputs.publish }}" }
+        run: |
+          SHA=$(git rev-parse HEAD); V=$(dev/version.sh next "$STEP")
+          if [ "$PUBLISH" = true ] && [ "$(gh run list --workflow test.yml --branch main --commit "$SHA" --status success --json databaseId --jq length)" = 0 ]; then
+            echo "The tests of $SHA have not passed on main."; exit 1
+          fi
+          # A rehearsal needs a number even when nothing has changed.
+          [ -n "$V" ] || [ "$PUBLISH" = true ] || V=$(dev/version.sh next patch)
+          { echo "version=$V"; echo "publish=$PUBLISH"; echo "sha=$SHA"; } >> "$GITHUB_OUTPUT"
+          echo "${V:-Nothing to publish: no file people install has changed.} (publish: $PUBLISH)" >> "$GITHUB_STEP_SUMMARY"
   container:
     name: Container (${{ matrix.arch }})
+    needs: version
+    if: needs.version.outputs.version != ''
     strategy:
       matrix:
         include:
@@ -18,6 +45,9 @@ jobs:
     permissions: { contents: read, packages: write }
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.sha }}" }
+      - run: dev/version.sh stamp "$V"
+        env: { V: "${{ needs.version.outputs.version }}" }
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
@@ -25,19 +55,25 @@ jobs:
         with:
           context: .
           file: try/Dockerfile
-          push: ${{ github.ref_type == 'tag' }}
+          push: ${{ needs.version.outputs.publish == 'true' }}
           provenance: false
-          tags: ${{ env.IMAGE }}:${{ github.ref_name }}-${{ matrix.arch }}
+          tags: ${{ env.IMAGE }}:v${{ needs.version.outputs.version }}-${{ matrix.arch }}
           labels: |
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.description=Optimus OS, the AI-native operating system, in a window of your web browser
             org.opencontainers.image.licenses=GPL-3.0-only
   card:
     name: Raspberry Pi files
+    needs: version
+    if: needs.version.outputs.version != ''
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.sha }}" }
+      - run: dev/version.sh stamp "$V"
+        env: { V: "${{ needs.version.outputs.version }}" }
       - run: docker build -t optimus-dev -f dev/Dockerfile dev
       - run: dev/release.sh
       - name: Start the image in an emulated Raspberry Pi 4
@@ -50,21 +86,29 @@ jobs:
         with: { name: release, path: dist/release, compression-level: 0, retention-days: 3, if-no-files-found: error }
   publish:
     name: Publish
-    needs: [container, card]
-    if: github.ref_type == 'tag'
+    needs: [version, container, card]
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions: { contents: write, packages: write }
+    env: { TAG: "v${{ needs.version.outputs.version }}", SHA: "${{ needs.version.outputs.sha }}" }
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.sha }}", fetch-depth: 0 }
       - uses: actions/download-artifact@v8
         with: { name: release, path: release }
       - uses: docker/login-action@v4
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
       - name: Join both processor types under one name
-        run: docker buildx imagetools create -t "$IMAGE:$GITHUB_REF_NAME" -t "$IMAGE:latest" "$IMAGE:$GITHUB_REF_NAME-amd64" "$IMAGE:$GITHUB_REF_NAME-arm64"
+        run: docker buildx imagetools create -t "$IMAGE:$TAG" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
       - name: Install it the way people will
         run: |
-          OPTIMUS_FILES="file://$PWD/release" OPTIMUS_NO_OPEN=1 sh release/install.sh
+          OPTIMUS_FILES="file://$PWD/release" OPTIMUS_IMAGE="$IMAGE:$TAG" OPTIMUS_NO_OPEN=1 sh release/install.sh
           curl -fsS http://localhost:6080/ | grep -qi optimus
-      - env: { GH_TOKEN: "${{ github.token }}" }
-        run: (cd release && sha256sum -c SHA256SUMS) && gh release create "$GITHUB_REF_NAME" release/* docs/media/optimus-demo.mp4 --title "Optimus OS $GITHUB_REF_NAME" --generate-notes
+          OPTIMUS_IMAGE="$IMAGE:$TAG" docker compose -p optimus-os exec -T optimus optimus version | grep -qx "Optimus OS ${TAG#v}"
+      - name: Create the release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          (cd release && sha256sum -c SHA256SUMS)
+          dev/version.sh notes "${TAG#v}" > notes.md
+          gh release create "$TAG" release/* docs/media/optimus-demo.mp4 --target "$SHA" --title "Optimus OS $TAG" --notes-file notes.md
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$TAG"

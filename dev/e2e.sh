@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds once, then runs the test groups at the same time, each in its own container as an ordinary user. Usage: dev/e2e.sh [log folder]
-cd "$(dirname "$0")/.." && OUT=${1:-$(mktemp -d)} && mkdir -p "$OUT/say" && rm -f "$OUT"/e2e-*.log && { [ -n "$PREBUILT" ] || dev/run.sh sh -c "cargo build --profile ${PROFILE:=release} -q -p optimus && chmod -R a+rX /target/$PROFILE"; } || exit 1
+cd "$(dirname "$0")/.." && OUT=${1:-$(mktemp -d)} && mkdir -p "$OUT/say" && rm -f "$OUT"/e2e-*.log && { [ -n "$PREBUILT" ] || dev/run.sh sh -c "cargo build --profile ${PROFILE:=release} -q -p optimus -p optimus-shell && chmod -R a+rX /target/$PROFILE"; } || exit 1
 # Recordings for the on-device speech tests, made with the voices of the Mac this runs on.
 if command -v say > /dev/null; then
   say -v Samantha -o "$OUT/say/time.wav" --data-format=LEI16@16000 "what time is it"; say -v Samantha -o "$OUT/say/weather.wav" --data-format=LEI16@16000 "the weather is nice in the garden today"

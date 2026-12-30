@@ -42,8 +42,9 @@ jobs:
       - run: install/test.ps1
         shell: powershell
   shell-installer:
-    name: Mac and Linux installer
+    name: Mac and Linux installer, versions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck install/install.sh
+      - run: shellcheck install/install.sh dev/version.sh dev/version-test.sh
+      - run: dev/version-test.sh

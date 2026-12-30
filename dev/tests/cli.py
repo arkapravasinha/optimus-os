@@ -15,7 +15,7 @@ def typed(answer, *a):
         got += d
         if not sent and (b"[y/N]" in got or b"not be shown" in got): time.sleep(.3); os.write(fd, answer.encode() + b"\n"); sent = True
     os.waitpid(pid, 0); return got.decode(errors="replace")
-c, o, e = run_cli("help"); ok("help lists the commands", c == 0 and "optimus approve|deny" in o, o)
+c, o, e = run_cli("version"); ok("it says which version it is", c == 0 and re.fullmatch(r"Optimus OS \d+\.\d+\.\d+\n", o), o); c, o, e = run_cli("help"); ok("help lists the commands", c == 0 and "optimus approve|deny" in o, o)
 script[:] = ["Four."]; c, o, e = run_cli("what", "is", "two", "plus", "two"); ok("a question gets its answer and nothing else", (c, o) == (0, "Four.\n") and model_reqs[-1][1]["messages"][-1]["content"] == "what is two plus two", (c, o, e))
 script[:] = ["One.", "Two."]; c, o, e = run_cli(text="first\n\nsecond\nexit\nthird\n"); ok("talking back and forth", o == "One.\nTwo.\n", (o, e))
 tasks["look aside"] = ["On the side."]; c, o, e = run_cli("side", "look aside"); ok("a side chat answers here", o == "On the side.\n", (o, e)); c, o, e = run_cli("chats"); ok("chats are listed", len(o.strip().splitlines()) == 2 and "look aside" in o.lower(), o)
