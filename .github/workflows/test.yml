@@ -1,0 +1,40 @@
+name: Tests
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  system:
+    name: Unit and whole-system tests
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # Chromium and the shell tool build sandboxes inside the test container, which Ubuntu blocks by default.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: docker build -t optimus-dev -f dev/Dockerfile dev
+      - run: dev/run.sh cargo test -q
+      # A few groups at a time: the runner is smaller than the computers this is written on.
+      - run: PROFILE=quick GROUPS_TO_RUN="pages files agents models" dev/e2e.sh "$RUNNER_TEMP/a"
+      - run: PROFILE=quick PREBUILT=1 GROUPS_TO_RUN="memory voice apps music" dev/e2e.sh "$RUNNER_TEMP/b"
+      - run: PROFILE=quick PREBUILT=1 GROUPS_TO_RUN="system secure cli control calendar" dev/e2e.sh "$RUNNER_TEMP/c"
+      - if: failure()
+        run: tail -n 60 "$RUNNER_TEMP"/?/e2e-*.log
+  windows-installer:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      # GitHub's Windows machines cannot run Linux containers, so a stand-in for Docker notes what it is asked.
+      - run: install/test.ps1
+        shell: pwsh
+      - run: install/test.ps1
+        shell: powershell
+  shell-installer:
+    name: Mac and Linux installer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck install/install.sh
