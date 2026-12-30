@@ -8,6 +8,7 @@ r, a = ask("play some jazz", [("music_play", {"query": "jazz"}), "ok"]); n = now
 ok("the model is not shown titles when playing", "Playing 2" in out() and "Tide" not in out(), out()); ok("the cover is kept privately", n["cover"] and os.stat(n["cover"]).st_mode & 0o77 == 0, n)
 t0 = now()["at"]; time.sleep(2.2); ok("the position moves", now()["at"] > t0, (t0, now()["at"]))
 ask("next song"); ok("next works without the model", now()["title"] != n["title"], now()); ask("pause"); ok("pause", now()["playing"] is False); ask("resume"); ok("resume", now()["playing"] is True); do("music_seek", to=100); ok("jump to a place", now()["at"] >= 99, now()["at"])
+r = [(ask(w), do("music_seek", to=100), now()["at"])[1:] for w in ("previous song", "next song") * 3]; ok("jumping works right after a change of song", all(at >= 99 for _, at in r), r)
 do("music_pick", id=next(x["id"] for x in v if x["title"] == "Glass Rivers"), query=""); ok("a song picked by hand plays", now()["title"] == "Glass Rivers", now())
 r = do("music_pick", id=next(x["id"] for x in v if "broken" in x["id"]), query="broken"); ok("a broken file is reported, not claimed", r["event"] == "error", r)
 r = do("music_pick", id="/etc/passwd", query=""); ok("files outside the folder are refused", r["event"] == "error", r)

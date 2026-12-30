@@ -326,12 +326,14 @@ impl Music {
     }
     pub fn seek(&self, to: u64) -> Res<()> {
         if let Some(l) = self.local.lock().unwrap().as_mut() {
-            l.mpv.set("time-pos", json!(to))?;
-            // The position is unknown for a moment while it jumps.
-            for _ in 0..50 {
-                if l.mpv.get("time-pos").as_f64().is_some_and(|t| t + 1.0 >= to as f64) {
-                    break;
+            // Right after a change of song there is no position yet, and none for a moment while it jumps.
+            let until = std::time::Instant::now() + Duration::from_secs(3);
+            let mut sent = false;
+            while !l.mpv.get("time-pos").as_f64().is_some_and(|t| sent && t + 1.0 >= to as f64) {
+                if std::time::Instant::now() > until {
+                    return Err("The player could not jump there.".into());
                 }
+                sent = sent || l.mpv.set("time-pos", json!(to)).is_ok();
                 std::thread::sleep(Duration::from_millis(20));
             }
             return Ok(());
