@@ -80,7 +80,7 @@ Without a monitor, see the Pi's screen from a Mac with `./connect.command user@a
 | "Every weekday at 8, tell me what is in my calendar" | A schedule runs by itself and posts to Home |
 | "Compare these three microphones, one agent each" | Helper agents work side by side, each with its own chat and browser tab |
 
-- **Apps by name, not by screenshot.** Optimus reads the buttons, menus and fields of ordinary Linux apps through the accessibility interface. That is quicker than looking at pictures and works with models that cannot see. In tests it worked 41 of 41 store apps this way. Games, Kodi, Thonny, Stellarium and GCompris draw everything themselves and still need pictures.
+- **Apps by name, not by screenshot.** Optimus reads the buttons, menus and fields of ordinary Linux apps through the accessibility interface. That is quicker than looking at pictures and works with models that cannot see. In tests it worked 41 apps this way, among them LibreOffice, GIMP and VLC. Games, Kodi, Thonny, Stellarium and GCompris draw everything themselves and still need pictures.
 - **Any model.** Anthropic, OpenAI, Google Gemini, OpenRouter, Vercel AI Gateway, Groq, Mistral, Ollama, or any address that speaks the OpenAI format.
 - **Connectors.** Add services that offer an MCP address.
 - **Memory you can see.** Read, delete or switch off what it remembers. Passwords and card numbers are refused.
