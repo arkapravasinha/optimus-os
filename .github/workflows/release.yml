@@ -1,7 +1,8 @@
-# Publishes a version: push a tag such as v0.1.0.
+# Publishes a version: push a tag such as v0.1.0. Started by hand, it builds and tests the same files without publishing them.
 name: Release
 on:
   push: { tags: ["v*"] }
+  workflow_dispatch:
 permissions: { contents: read }
 env: { IMAGE: "ghcr.io/${{ github.repository }}" }
 jobs:
@@ -24,7 +25,7 @@ jobs:
         with:
           context: .
           file: try/Dockerfile
-          push: true
+          push: ${{ github.ref_type == 'tag' }}
           provenance: false
           tags: ${{ env.IMAGE }}:${{ github.ref_name }}-${{ matrix.arch }}
           labels: |
@@ -50,6 +51,7 @@ jobs:
   publish:
     name: Publish
     needs: [container, card]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions: { contents: write, packages: write }
     steps:
