@@ -6,22 +6,31 @@ on:
 permissions: { contents: read }
 concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  system:
-    name: Unit and whole-system tests
+  unit:
+    name: Unit tests
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t optimus-dev -f dev/Dockerfile dev
+      - run: dev/run.sh cargo test -q
+  system:
+    name: Whole system (${{ matrix.groups }})
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # A few groups at a time: the runner is smaller than the computers this is written on.
+        groups: [pages files agents models, memory voice apps music, system secure cli control calendar]
     steps:
       - uses: actions/checkout@v7
       # Chromium and the shell tool build sandboxes inside the test container, which Ubuntu blocks by default.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: docker build -t optimus-dev -f dev/Dockerfile dev
-      - run: dev/run.sh cargo test -q
-      # A few groups at a time: the runner is smaller than the computers this is written on.
-      - run: PROFILE=quick GROUPS_TO_RUN="pages files agents models" dev/e2e.sh "$RUNNER_TEMP/a"
-      - run: PROFILE=quick PREBUILT=1 GROUPS_TO_RUN="memory voice apps music" dev/e2e.sh "$RUNNER_TEMP/b"
-      - run: PROFILE=quick PREBUILT=1 GROUPS_TO_RUN="system secure cli control calendar" dev/e2e.sh "$RUNNER_TEMP/c"
+      - run: PROFILE=quick GROUPS_TO_RUN="${{ matrix.groups }}" dev/e2e.sh "$RUNNER_TEMP/logs"
       - if: failure()
-        run: tail -n 60 "$RUNNER_TEMP"/?/e2e-*.log
+        run: tail -n 60 "$RUNNER_TEMP"/logs/e2e-*.log
   windows-installer:
     name: Windows installer
     runs-on: windows-latest
