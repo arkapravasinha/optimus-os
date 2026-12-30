@@ -1,0 +1,4 @@
+// Lets the owner's account manage networks from a background service.
+polkit.addRule(function (action, subject) {
+  if (subject.user == "@USER@" && action.id.indexOf("org.freedesktop.NetworkManager.") == 0) return polkit.Result.YES;
+});

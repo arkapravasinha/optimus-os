@@ -1,0 +1,16 @@
+# Messages from apps, in the look of the Optimus desktop.
+font=Manrope 11
+background-color=#f6f9f9
+text-color=#11242c
+border-size=1
+border-color=#d8e0e2
+border-radius=14
+padding=14
+margin=12
+width=340
+max-visible=3
+default-timeout=8000
+layer=overlay
+
+[mode=do-not-disturb]
+invisible=1

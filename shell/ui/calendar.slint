@@ -1,0 +1,159 @@
+// The month on the left, the chosen day or an event being written on the right.
+import { T, C, Icon } from "theme.slint";
+import { Press, Button, Round, Segments, Input, Heading, Note, Label, Toggle, Rule } from "parts.slint";
+
+export struct Happening { id: int, title: string, place: string, notes: string, time: string, span: string, all-day: bool, date: string, first: string, from: string, last: string, to: string, repeat: int, remind: int }
+export struct Day { date: string, n: int, name: string, inside: bool, today: bool, items: [Happening] }
+export struct Soon { title: string, when: string, place: string, date: string }
+
+export component Month inherits Rectangle {
+    in property <[Day]> days;
+    in property <string> title;
+    in property <string> prev;
+    in property <string> next;
+    in property <string> today;
+    in-out property <string> picked;
+    // The form. Repeat and remind are places in the lists below, or -1 for a value the lists do not have.
+    in-out property <bool> writing;
+    in-out property <Happening> form;
+    in-out property <string> note;
+    in-out property <bool> wait;
+    in-out property <string> f-title;
+    in-out property <string> f-place;
+    in-out property <string> f-date;
+    in-out property <string> f-from;
+    in-out property <string> f-last;
+    in-out property <string> f-to;
+    callback turn(string);
+    callback save();
+    callback remove(int, string);
+
+    function write(h: Happening) {
+        root.form = h;
+        root.f-title = h.title; root.f-place = h.place; root.f-date = h.first; root.f-from = h.from; root.f-last = h.last; root.f-to = h.to;
+        root.note = ""; root.wait = false; root.writing = true;
+    }
+    HorizontalLayout {
+        padding: 24px; padding-top: 20px; spacing: 24px;
+        VerticalLayout {
+            horizontal-stretch: 1; spacing: 8px;
+            HorizontalLayout {
+                height: 40px; spacing: 6px;
+                Text { horizontal-stretch: 1; text: root.title; color: C.ink; font-size: 24px; font-weight: 700; vertical-alignment: center; accessible-role: text; }
+                VerticalLayout { alignment: center; Button { small: true; text: "Today"; clicked => { root.picked = root.today; root.writing = false; root.turn(""); } } }
+                VerticalLayout { alignment: center; Round { size: 36px; label: "Earlier month"; icon: Icon.left; clicked => { root.turn(root.prev); } } }
+                VerticalLayout { alignment: center; Round { size: 36px; label: "Later month"; icon: Icon.right; clicked => { root.turn(root.next); } } }
+            }
+            Rectangle {
+                height: 20px;
+                for d[i] in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]: Text { x: i * parent.width / 7 + 9px; height: 100%; text: d; color: C.dim; font-size: T.small; font-weight: 600; vertical-alignment: center; }
+            }
+            grid := Rectangle {
+                vertical-stretch: 1; clip: true;
+                border-width: 1px; border-color: C.line; border-radius: T.card; background: C.card;
+                property <length> w: self.width / 7;
+                property <length> h: self.height / 6;
+                for d[i] in root.days: Press {
+                    property <bool> on: root.picked == d.date;
+                    x: mod(i, 7) * grid.w; y: floor(i / 7) * grid.h; width: grid.w; height: grid.h; border-radius: 0px;
+                    label: d.name + (d.items.length == 0 ? "" : ", " + d.items.length + (d.items.length == 1 ? " event" : " events"));
+                    background: self.on ? C.accent.with-alpha(0.12) : self.hover ? C.raised : transparent;
+                    clicked => { root.picked = d.date; root.writing = false; root.note = ""; }
+                    if mod(i, 7) > 0: Rectangle { x: 0; width: 1px; height: 100%; background: C.line; }
+                    if i > 6: Rectangle { y: 0; width: 100%; height: 1px; background: C.line; }
+                    if d.today: Rectangle { x: 4px; y: 4px; width: 24px; height: 24px; border-radius: 12px; background: C.accent; }
+                    Text { x: 4px; y: 4px; width: 24px; height: 24px; text: d.n; color: d.today ? C.on-accent : d.inside ? C.ink : C.dim; opacity: d.inside ? 1 : 0.6; font-size: T.note; font-weight: d.today || on ? 700 : 500; horizontal-alignment: center; vertical-alignment: center; }
+                    for e[k] in d.items: Rectangle {
+                        visible: k == 0 || (k == 1 && d.items.length == 2);
+                        x: 4px; y: 31px + k * 20px; width: parent.width - 8px; height: 18px; border-radius: 5px;
+                        background: e.all-day ? C.accent : C.accent.with-alpha(0.16);
+                        Text { x: 5px; width: parent.width - 8px; height: 100%; text: e.title; color: e.all-day ? C.on-accent : C.ink; font-size: 11px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                    }
+                    if d.items.length > 2: Text { x: 9px; y: 51px; height: 18px; text: (d.items.length - 1) + " more"; color: C.dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                }
+            }
+        }
+        Rectangle {
+            width: 288px;
+            for d in root.days: Rectangle {
+                visible: d.date == root.picked && !root.writing;
+                if d.date == root.picked && !root.writing: VerticalLayout {
+                    width: 100%; height: 100%; spacing: 12px;
+                    HorizontalLayout {
+                        height: 40px;
+                        Text { horizontal-stretch: 1; text: d.name; color: C.ink; font-size: T.title; font-weight: 700; vertical-alignment: center; overflow: elide; }
+                        VerticalLayout { alignment: center; Round { size: 40px; label: "New event"; icon: Icon.plus; fill: C.accent; ink: C.on-accent; clicked => {
+                            root.write({ id: 0, title: "", place: "", notes: "", time: "", span: "", all-day: false, date: d.date, first: d.date, from: "09:00", last: "", to: "10:00", repeat: 0, remind: 2 }); } } }
+                    }
+                    if root.note != "": Note { text: root.note; }
+                    if d.items.length == 0: Note { text: "Nothing planned. Press + or ask Optimus, for example: lunch with Maya at one."; }
+                    if d.items.length > 0: Flickable {
+                        vertical-stretch: 1; content-width: self.width; content-height: dl.preferred-height;
+                        dl := VerticalLayout {
+                            width: parent.width; alignment: start; spacing: 8px;
+                            for e in d.items: Press {
+                                height: el.preferred-height; label: e.title + ", " + e.span; border-radius: T.card;
+                                background: self.hover ? C.raised : C.card; border-width: 1px; border-color: C.line;
+                                clicked => { root.write(e); }
+                                Rectangle { x: 10px; y: 12px; width: 4px; height: parent.height - 24px; border-radius: 2px; background: C.accent; }
+                                el := VerticalLayout {
+                                    x: 0; width: parent.width; padding: 12px; padding-left: 24px; spacing: 3px;
+                                    Text { text: e.title; color: C.ink; font-size: T.body; font-weight: 700; wrap: word-wrap; }
+                                    Text { text: e.span; color: C.dim; font-size: T.note; wrap: word-wrap; }
+                                    if e.place != "": Text { text: e.place; color: C.dim; font-size: T.note; wrap: word-wrap; }
+                                    if e.notes != "": Text { text: e.notes; color: C.ink; font-size: T.note; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle { vertical-stretch: d.items.length > 0 ? 0 : 1; }
+                }
+            }
+            if root.writing: Flickable {
+                width: 100%; height: 100%; content-width: self.width; content-height: form.preferred-height;
+                form := VerticalLayout {
+                    width: parent.width; alignment: start; spacing: 8px;
+                    HorizontalLayout {
+                        height: 40px;
+                        Text { horizontal-stretch: 1; text: root.form.id == 0 ? "New event" : "Change event"; color: C.ink; font-size: T.title; font-weight: 700; vertical-alignment: center; }
+                        VerticalLayout { alignment: center; Round { size: 36px; label: "Close without saving"; icon: Icon.close; ink: C.dim; clicked => { root.writing = false; } } }
+                    }
+                    Input { label: "Name"; hint: "Name"; text <=> root.f-title; accepted => { root.save(); } init => { self.focus(); } }
+                    Input { label: "Place"; hint: "Place, if there is one"; text <=> root.f-place; accepted => { root.save(); } }
+                    HorizontalLayout {
+                        height: 32px;
+                        Text { horizontal-stretch: 1; text: "All day"; color: C.ink; font-size: T.body; font-weight: 600; vertical-alignment: center; }
+                        VerticalLayout { alignment: center; Toggle { label: "All day"; on: root.form.all-day; clicked => { root.form.all-day = !root.form.all-day; if (!root.form.all-day && root.f-from == "") { root.f-from = "09:00"; root.f-to = "10:00"; } } } }
+                    }
+                    Label { text: "Starts"; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Input { horizontal-stretch: 1; label: "Start date"; hint: "2026-12-30"; text <=> root.f-date; accepted => { root.save(); } }
+                        if !root.form.all-day: Input { width: 92px; label: "Start time"; hint: "09:00"; text <=> root.f-from; accepted => { root.save(); } }
+                    }
+                    Label { text: "Ends"; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Input { horizontal-stretch: 1; label: "Last day"; hint: "Same day"; text <=> root.f-last; accepted => { root.save(); } }
+                        if !root.form.all-day: Input { width: 92px; label: "End time"; hint: "10:00"; text <=> root.f-to; accepted => { root.save(); } }
+                    }
+                    Label { text: "Repeats"; }
+                    Segments { options: ["Never", "Day", "Week", "Month", "Year"]; current: root.form.repeat; chosen(i) => { root.form.repeat = i; } }
+                    Label { text: "Remind me before"; }
+                    Segments { options: ["None", "0 min", "10 min", "1 hour", "1 day"]; current: root.form.remind; chosen(i) => { root.form.remind = i; } }
+                    if root.note != "": Text { text: root.note; color: C.bad; font-size: T.note; wrap: word-wrap; }
+                    HorizontalLayout {
+                        padding-top: 4px; spacing: 8px;
+                        Button { horizontal-stretch: 1; primary: true; text: root.form.id == 0 ? "Add event" : "Save"; enabled: !root.wait; clicked => { root.save(); } }
+                        if root.form.id != 0 && root.form.repeat == 0: Button { text: "Remove"; ink: C.bad; clicked => { root.remove(root.form.id, ""); } }
+                    }
+                    if root.form.id != 0 && root.form.repeat != 0: HorizontalLayout {
+                        spacing: 8px;
+                        Button { horizontal-stretch: 1; text: "Remove this day"; ink: C.bad; clicked => { root.remove(root.form.id, root.form.date); } }
+                        Button { text: "Remove all"; ink: C.bad; clicked => { root.remove(root.form.id, ""); } }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,1151 @@
+import { ListView } from "std-widgets.slint";
+import { C, T, Icon } from "theme.slint";
+import { Step, Entry, Glyph, Panel, Press, Button, Round, Segments, Input, Composer, Record, Toggle, Tile, Heading, Note, Label, Rule, Row, Group, Page } from "parts.slint";
+import { Month, Happening, Day, Soon } from "calendar.slint";
+export { C, Entry, Step }
+
+// Two fields for a new password, and one for the current password when there is one.
+component Password inherits VerticalLayout {
+    in property <bool> change;
+    in property <bool> later;
+    in property <bool> wait;
+    in property <bool> bad;
+    in property <string> note;
+    in-out property <string> old;
+    in-out property <string> new;
+    in-out property <string> again;
+    property <bool> show;
+    callback save();
+    callback skip();
+    spacing: 8px;
+    // Typing starts here, not in the chat, which would send the password to the model.
+    init => { if (!root.change) { n.focus(); } }
+    if root.change: Input { label: "Current password"; hint: "Current password"; secret: !root.show; text <=> root.old; }
+    HorizontalLayout {
+        spacing: 8px;
+        n := Input { horizontal-stretch: 1; preferred-width: 0; label: "New password"; hint: "New, 8 or more characters"; secret: !root.show; text <=> root.new; accepted => { a.focus(); } }
+        a := Input { horizontal-stretch: 1; preferred-width: 0; label: "New password again"; hint: "The same again"; secret: !root.show; text <=> root.again; accepted => { if (!root.wait && root.new != "") { root.save(); } } }
+    }
+    if root.note != "": Text { text: root.note; color: root.bad ? C.bad : C.good; font-size: T.note; wrap: word-wrap; }
+    HorizontalLayout {
+        alignment: start; spacing: 8px;
+        Button { primary: true; small: true; text: root.wait ? "Saving" : root.change ? "Change password" : "Save password"; enabled: !root.wait && root.new != "" && root.again != "" && (!root.change || root.old != ""); clicked => { root.save(); } }
+        Button { small: true; quiet: true; text: root.show ? "Hide" : "Show"; clicked => { root.show = !root.show; } }
+        if root.later: Button { small: true; quiet: true; ink: C.dim; text: "Not now"; clicked => { root.skip(); } }
+    }
+}
+
+export struct Approval { id: int, who: string, what: string, detail: string, why: string, offer: bool }
+export struct Card { id: int, kind: string, title: string, text: string, when: string, chat: int }
+export struct Chat { id: int, kind: string, title: string, last: string, busy: bool }
+export struct Job { id: int, title: string, task: string, cron: string, next: string, on: bool }
+export struct Service { name: string, url: string, state: string, ok: bool }
+export struct Win { app: string, title: string, icon: string, picture: image }
+export struct Level { known: bool, percent: int, muted: bool }
+export struct App { name: string, label: string, icon: string, picture: image }
+export struct Task { name: string, cpu: string, mem: string, count: int, can-end: bool }
+export struct Provider { id: string, name: string, base-url: string, model: string, effort: int, key: bool, active: bool, anthropic: bool }
+export struct Memory { id: int, text: string, when: string, private: bool }
+export struct Product { package: string, name: string, group: string, about: string, installed: bool, head: bool }
+export struct Network { name: string, signal: int, secure: bool, active: bool, known: bool }
+export struct Device { address: string, name: string, paired: bool, connected: bool }
+export struct Song { id: string, title: string, artist: string, album: string, length: string }
+export struct Playing { source: string, id: string, title: string, artist: string, device: string, cover: image, at: int, secs: int, on: bool }
+export struct Speaker { id: string, name: string, active: bool }
+export struct Speech { id: string, name: string, ready: bool, hear: string, say: string, voice: string }
+
+component Ask inherits Rectangle {
+    in property <Approval> a;
+    callback answer(bool, bool);
+    background: C.signal;
+    border-radius: 18px;
+    accessible-role: groupbox;
+    accessible-label: "Approval needed: " + a.what;
+    VerticalLayout {
+        padding: 16px; spacing: 7px;
+        Text { text: a.who == "" ? "Is this OK?" : a.who + " asks: is this OK?"; color: C.on-signal; font-size: T.note; font-weight: 600; overflow: elide; }
+        Text { text: a.what; color: C.on-signal; font-size: T.title; font-weight: 700; wrap: word-wrap; }
+        if a.detail != "": Text { text: a.detail; color: C.on-signal; font-size: T.note; wrap: word-wrap; max-height: 150px; overflow: elide; }
+        Text { text: a.why; color: C.on-signal; font-size: T.note; wrap: word-wrap; }
+        Rectangle { height: 2px; }
+        HorizontalLayout {
+            spacing: 10px;
+            Press {
+                horizontal-stretch: 1; height: 44px; border-radius: 22px; label: "Deny"; ring: C.on-signal;
+                background: self.hover ? C.on-signal.with-alpha(0.2) : C.on-signal.with-alpha(0.1);
+                clicked => { root.answer(false, false); }
+                Text { width: 100%; height: 100%; text: "Deny"; color: C.on-signal; font-size: T.body; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Press {
+                horizontal-stretch: 1; height: 44px; border-radius: 22px; label: "Allow once"; ring: #ffffff;
+                background: self.hover ? #33383a : C.on-signal;
+                clicked => { root.answer(true, false); }
+                Text { width: 100%; height: 100%; text: "Allow once"; color: #ffffff; font-size: T.body; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        if a.offer: Press {
+            height: 44px; border-radius: 22px; label: "Allow for this chat"; ring: C.on-signal;
+            background: self.hover ? C.on-signal.with-alpha(0.2) : C.on-signal.with-alpha(0.1);
+            clicked => { root.answer(true, true); }
+            Text { width: 100%; height: 100%; text: "Allow for this chat"; color: C.on-signal; font-size: T.body; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        if a.offer: Text { text: "Then this chat only asks before it spends, sends, deletes or installs."; color: C.on-signal; font-size: T.small; wrap: word-wrap; }
+    }
+}
+
+component Gauge inherits Rectangle {
+    in property <string> name;
+    in property <string> value;
+    in property <string> note;
+    in property <[float]> history;
+    accessible-role: text;
+    accessible-label: name + " " + value + ", " + note;
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            VerticalLayout {
+                horizontal-stretch: 1; alignment: end;
+                Text { text: root.name; color: C.dim; font-size: T.note; }
+                Text { text: root.note; color: C.dim; font-size: T.note; }
+            }
+            Text { text: root.value; color: C.ink; font-size: T.display; vertical-alignment: bottom; }
+        }
+        // One bar for every two seconds, the newest on the right.
+        plot := Rectangle {
+            height: 56px;
+            for v[i] in root.history: Rectangle {
+                x: i * (plot.width / 60); width: max(2px, plot.width / 60 - 2px);
+                height: max(2px, plot.height * clamp(v, 0, 1)); y: plot.height - self.height; border-radius: 1.5px;
+                background: i == 59 ? C.accent : C.accent.with-alpha(0.45);
+            }
+        }
+    }
+}
+
+
+component Volume inherits HorizontalLayout {
+    in property <string> name;
+    in property <image> icon;
+    in property <Level> level;
+    callback set(int);
+    callback mute(bool);
+    spacing: 10px;
+    height: 44px;
+    Round { size: 40px; label: (root.level.muted ? "Turn on " : "Mute ") + root.name; icon: root.icon; ink: root.level.known && !root.level.muted ? C.accent : C.dim; enabled: root.level.known; clicked => { root.mute(!root.level.muted); } }
+    if !level.known: Text { text: root.name + " not connected"; color: C.dim; font-size: 14px; vertical-alignment: center; }
+    if level.known: Rectangle {
+        horizontal-stretch: 1;
+        property <float> at: t.pressed ? clamp(t.mouse-x / self.width, 0, 1) : root.level.percent / 100;
+        accessible-role: slider;
+        accessible-label: root.name + " level";
+        accessible-value: root.level.percent;
+        t := TouchArea { mouse-cursor: pointer; clicked => { root.set(round(clamp(self.mouse-x / parent.width, 0, 1) * 100)); } }
+        Rectangle { height: 6px; border-radius: 3px; background: C.line; }
+        Rectangle { x: 0; width: parent.width * parent.at; height: 6px; border-radius: 3px; background: root.level.muted ? C.dim : C.accent; }
+        Rectangle { x: (parent.width - 20px) * parent.at; width: 20px; height: 20px; border-radius: 10px; background: root.level.muted ? C.dim : C.accent; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: C.on-accent; } }
+    }
+    if level.known: Text { width: 44px; text: root.level.percent + "%"; color: C.dim; font-size: T.note; vertical-alignment: center; horizontal-alignment: right; }
+}
+
+component Place inherits Press {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> on;
+    label: text;
+    width: 66px; height: 54px; border-radius: 13px;
+    background: on ? C.accent.with-alpha(0.14) : self.hover ? C.raised : transparent;
+    animate background { duration: T.quick; }
+    accessible-role: tab;
+    Glyph { y: 8px; width: 21px; height: 21px; source: root.icon; ink: root.on ? C.accent : C.ink; }
+    Text { y: 33px; text: root.text; color: root.on ? C.accent : C.dim; font-size: T.small; font-weight: root.on ? 700 : 500; }
+}
+
+// A large switch in the quick settings.
+component Quick inherits Press {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> note;
+    in property <bool> on;
+    label: title + ", " + note;
+    horizontal-stretch: 1; height: 62px; border-radius: T.card;
+    background: on ? C.accent : self.hover ? C.line : C.raised;
+    animate background { duration: T.quick; }
+    accessible-role: switch; accessible-checkable: true; accessible-checked: on;
+    Glyph { x: 14px; source: root.icon; ink: root.on ? C.on-accent : C.ink; }
+    Text { x: 44px; y: 13px; width: parent.width - 52px; text: root.title; color: root.on ? C.on-accent : C.ink; font-size: 14px; font-weight: 600; overflow: elide; }
+    Text { x: 44px; y: 33px; width: parent.width - 52px; text: root.note; color: root.on ? C.on-accent : C.dim; font-size: T.small; overflow: elide; }
+}
+
+// The cover, or a note on the music colour when a song has none.
+component Cover inherits Rectangle {
+    in property <image> picture;
+    in property <length> size;
+    width: size; height: size; border-radius: size * 0.16; clip: true;
+    background: #7a3f6d;
+    if root.picture.width == 0: Glyph { width: root.size * 0.5; height: self.width; source: Icon.music; ink: #ffffff; }
+    if root.picture.width > 0: Image { width: 100%; height: 100%; source: root.picture; image-fit: cover; }
+}
+
+component Keys inherits HorizontalLayout {
+    in property <bool> on;
+    in property <length> size: 48px;
+    callback media(string);
+    spacing: 4px; alignment: center;
+    VerticalLayout { alignment: center; Round { size: root.size * 0.84; label: "Previous song"; icon: Icon.previous; clicked => { root.media("previous"); } } }
+    VerticalLayout { alignment: center; Round { size: root.size; label: root.on ? "Pause" : "Play"; icon: root.on ? Icon.pause : Icon.play; fill: C.accent; ink: C.on-accent; clicked => { root.media(root.on ? "pause" : "play"); } } }
+    VerticalLayout { alignment: center; Round { size: root.size * 0.84; label: "Next song"; icon: Icon.next; clicked => { root.media("next"); } } }
+}
+
+export component Shell inherits Window {
+    title: "Optimus";
+    background: C.dark ? #0a141c : #9fbccb;
+    default-font-family: "Manrope";
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    forward-focus: main-input;
+
+    in property <[Entry]> log;
+    in property <[Entry]> side-log;
+    in property <[Approval]> approvals;
+    in property <[Card]> feed;
+    in property <[Chat]> chats;
+    in property <[Job]> jobs;
+    in property <[Service]> services;
+    in property <[App]> apps;
+    in property <[Win]> windows;
+    in property <[Task]> tasks;
+    in property <[Provider]> providers;
+    in property <[Memory]> memories;
+    in property <bool> remembers: true;
+    in property <int> talks;
+    in property <[Product]> products;
+    in-out property <string> store-note;
+    in-out property <string> changing;
+    in-out property <bool> store;
+    in-out property <string> store-query;
+    in property <[Network]> networks;
+    in property <[Device]> devices;
+    in property <bool> wifi-on;
+    in property <bool> blue;
+    in property <bool> blue-on;
+    in-out property <bool> scanning;
+    in-out property <string> joining;
+    in-out property <string> net-note;
+    in property <[Speech]> speech;
+    in-out property <Speech> hear;
+    in-out property <Speech> speak;
+    in-out property <string> hear-model;
+    in-out property <string> speak-model;
+    in-out property <string> speak-voice;
+    in-out property <string> speech-key;
+    in-out property <string> speech-note;
+    in-out property <bool> speech-bad;
+    in property <string> aloud: "voice";
+    in property <bool> wake;
+    in property <string> voice: "idle";
+    in property <[float]> levels;
+    in-out property <string> draft;
+    in property <string> hint-note;
+    in-out property <[string]> offers;
+    in property <Level> speaker;
+    in property <Level> mic;
+    in property <string> wifi;
+    in property <string> status;
+    in property <int> scale: 100;
+    in property <int> off-after;
+    in property <bool> quiet;
+    in property <string> mode: "auto";
+    /// Time of day at which "everything" ends.
+    in property <string> mode-ends;
+    property <bool> sure;
+    in property <[Chat]> active;
+    // Whether an app is in front of the page.
+    in property <bool> covered;
+    in property <int> working;
+    in property <bool> main-busy;
+    in property <bool> online;
+    // Whether a model is set up. Starts true so the hint never flashes.
+    in property <bool> ready: true;
+    in property <string> clock;
+    in property <string> date;
+    in property <string> today;
+    in property <string> cpu;
+    in property <string> cpu-note;
+    in property <string> mem;
+    in property <string> mem-note;
+    in property <string> facts;
+    in property <[float]> cpu-history;
+    in property <[float]> mem-history;
+    in-out property <string> picked-task;
+    in-out property <bool> by-cpu;
+    in-out property <int> open-chat;
+    in property <bool> side-busy;
+    in-out property <string> page: "Home";
+    in-out property <string> section: "Models";
+    in-out property <bool> quick;
+    in-out property <bool> modes;
+    // Whether the account has a password. Taken as given until the service says otherwise, so the question never flashes up.
+    in property <bool> secured: true;
+    in property <bool> lock-start;
+    in property <int> lock-after;
+    in-out property <string> pw-old;
+    in-out property <string> pw-new;
+    in-out property <string> pw-again;
+    in-out property <string> pw-note;
+    in-out property <bool> pw-bad;
+    in-out property <bool> pw-wait;
+    property <bool> pw-later;
+    in-out property <Provider> edit;
+    in-out property <string> form-url;
+    in-out property <string> form-key;
+    in-out property <string> form-model;
+    in-out property <string> form-note;
+    in-out property <bool> form-bad;
+    in-out property <bool> form-wait;
+    in property <[Song]> songs;
+    in property <Playing> playing;
+    in property <[Speaker]> speakers;
+    in-out property <bool> spotify;
+    in property <bool> spotify-on;
+    in property <bool> spotify-wait;
+    in-out property <string> spotify-id;
+    in-out property <string> music-note;
+    in-out property <string> music-query;
+    in-out property <bool> choosing;
+    in property <[Day]> cal-days;
+    in property <[Soon]> soon;
+    in property <string> cal-title;
+    in property <string> cal-prev;
+    in property <string> cal-next;
+    in property <string> cal-today;
+    in-out property <string> cal-picked;
+    in-out property <bool> cal-writing;
+    in-out property <Happening> cal-form;
+    in-out property <string> cal-note;
+    in-out property <bool> cal-wait;
+    // A month such as 2026-12, or nothing for the current one.
+    callback turn-month(string);
+    // Event being changed (0 for a new one), name, place, start date and time, last day and end time.
+    callback save-event(Happening);
+    // Number, and the only day to remove from a repeating event.
+    callback remove-event(int, string);
+    callback find-songs();
+    // A sign-in with this Client ID, "cancel" or "forget".
+    callback spotify-do(string);
+    callback pick-song(string);
+    pure function clock-of(s: int) -> string { return floor(s / 60) + ":" + (mod(s, 60) < 10 ? "0" : "") + mod(s, 60); }
+    callback ask(string);
+    callback side(string);
+    callback listen(int);
+    callback hush();
+    callback copy(string);
+    callback say(string);
+    callback start-over();
+    callback select-chat(int);
+    callback close-chat(int);
+    callback answer(int, bool, bool);
+    callback stop(int);
+    callback set-mode(string);
+    callback dismiss(int);
+    callback run-job(int);
+    // Runs a system tool: name, then arguments as JSON.
+    callback do(string, string);
+    callback open-app(string);
+    callback end-task(string);
+    callback focus-window(string);
+    // Puts apps out of the way so the page can be seen.
+    callback home();
+    callback load(string);
+    callback sort-tasks();
+    callback search-store(string);
+    // Package, whether to install.
+    callback change-app(string, bool);
+    callback scan();
+    callback join(string, string);
+    callback set-wake(bool);
+    // Present, new.
+    callback set-password(string, string);
+    // At start, minutes.
+    callback set-lock(bool, int);
+    // Part, service, model, voice, key.
+    callback save-speech(string, string, string, string, string);
+    // Service, address, model, effort, key.
+    callback save-model(string, string, string, int, string);
+    callback find-models(string, string, string);
+    public function go(p: string) { root.page = p; root.home(); root.load(p); }
+    function save-password() {
+        if (root.pw-new != root.pw-again) { root.pw-bad = true; root.pw-again = ""; root.pw-note = "The two do not match. Type the second one again."; }
+        else { root.pw-wait = true; root.pw-bad = false; root.pw-note = ""; root.set-password(root.pw-old, root.pw-new); }
+    }
+    public function setting(s: string) { root.section = s; root.quick = false; root.go("Settings"); }
+
+    // Only the picture in use is kept in memory.
+    if !C.dark: Image { width: 100%; height: 100%; source: @image-url("wallpaper-light.jpg"); image-fit: cover; }
+    if C.dark: Image { width: 100%; height: 100%; source: @image-url("wallpaper-dark.jpg"); image-fit: cover; }
+
+    // Main chat and control plane. Apps open to the right of it, so it is always in view.
+    Panel {
+        x: 12px; y: 12px; width: 380px; height: root.height - 24px;
+        VerticalLayout {
+            padding: 16px; padding-top: 12px;
+            spacing: 12px;
+            HorizontalLayout {
+                height: 40px; spacing: 10px;
+                // Shows at a glance what Optimus is doing.
+                Rectangle {
+                    width: 34px;
+                    Rectangle {
+                        width: 34px; height: 34px; border-radius: 17px;
+                        background: root.approvals.length > 0 ? C.signal : C.accent;
+                        animate background { duration: T.quick; }
+                        Rectangle {
+                            width: 16px + 8px * (root.voice == "listening" ? root.levels[root.levels.length - 1] : root.working > 0 || root.voice == "speaking" ? abs(sin(mod(animation-tick() / 1ms, 1600) / 1600 * 180deg)) : 0);
+                            height: self.width; border-radius: self.width / 2;
+                            border-width: 3px; border-color: root.approvals.length > 0 ? C.on-signal : C.on-accent;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1; alignment: center;
+                    Text { text: "Optimus"; color: C.ink; font-size: 16px; font-weight: 700; }
+                    Text {
+                        text: !root.online ? "Reconnecting" : root.approvals.length > 0 ? "Waiting for you" : root.voice == "listening" ? "Listening" : root.voice == "speaking" ? "Speaking" : root.working > 1 ? root.working + " tasks running" : root.working == 1 ? "Working on it" : root.mode == "everything" ? "Asks nothing until " + root.mode-ends : root.mode == "locked" ? "Can look, not touch" : "Ready to help";
+                        color: C.dim; font-size: T.small; overflow: elide;
+                    }
+                }
+                if root.voice == "speaking": VerticalLayout { alignment: center; Button { small: true; text: "Quiet"; clicked => { root.hush(); } } }
+                VerticalLayout {
+                    alignment: center;
+                    Press {
+                        width: ml.preferred-width + 44px; height: 32px; border-radius: 16px; label: "Permission: " + ml.text;
+                        background: root.mode == "everything" ? C.signal : self.hover || root.modes ? C.line : C.raised;
+                        clicked => { root.modes = !root.modes; root.sure = false; }
+                        ml := Text { x: 14px; height: 100%; text: root.mode == "auto" ? "Auto" : root.mode == "ask" ? "Ask me" : root.mode == "everything" ? "Everything" : "Locked"; color: root.mode == "everything" ? C.on-signal : C.ink; font-size: T.note; font-weight: 600; vertical-alignment: center; }
+                        Glyph { x: parent.width - 25px; width: 14px; height: 14px; source: Icon.down; ink: root.mode == "everything" ? C.on-signal : C.dim; }
+                    }
+                }
+                VerticalLayout { alignment: center; Round { size: 32px; label: "New conversation"; icon: Icon.plus; ink: C.dim; enabled: !root.main-busy; clicked => { root.start-over(); } } }
+            }
+            if root.modes && !root.sure: Group {
+                for m[i] in [{ n: "Auto", t: "Acts alone. Asks before it spends, sends or deletes." }, { n: "Ask me", t: "Asks before every change." }, { n: "Locked", t: "Can look, but cannot change anything." }, { n: "Everything", t: "Asks nothing for an hour." }]: mp := Press {
+                    property <bool> on: (i == 0 && root.mode == "auto") || (i == 1 && root.mode == "ask") || (i == 2 && root.mode == "locked") || (i == 3 && root.mode == "everything");
+                    height: 54px; label: m.n + ". " + m.t; border-radius: T.card;
+                    background: self.hover ? C.raised : transparent;
+                    clicked => { if (i == 3) { root.sure = true; return; } root.set-mode(i == 0 ? "auto" : i == 1 ? "ask" : "locked"); root.modes = false; }
+                    Text { x: 16px; y: 9px; text: m.n; color: C.ink; font-size: 14px; font-weight: 700; }
+                    Text { x: 16px; y: 29px; width: parent.width - 50px; text: m.t; color: C.dim; font-size: T.small; overflow: elide; }
+                    if mp.on: Glyph { x: parent.width - 34px; width: 18px; height: 18px; source: Icon.check; ink: C.accent; }
+                }
+            }
+            if root.modes && root.sure: Rectangle {
+                background: C.signal; border-radius: 18px;
+                VerticalLayout {
+                    padding: 16px; spacing: 8px;
+                    Text { text: "Allow everything for an hour?"; color: C.on-signal; font-size: T.title; font-weight: 700; wrap: word-wrap; }
+                    Text { text: "Optimus will spend, send, delete and install without asking. Hidden instructions in a web page or message could misuse that."; color: C.on-signal; font-size: T.note; wrap: word-wrap; }
+                    // Cancel lies where the choice was, so a second click by accident is harmless.
+                    Rectangle { height: 2px; }
+                    Press {
+                        height: 44px; border-radius: 22px; label: "Cancel"; ring: C.on-signal;
+                        background: self.hover ? C.on-signal.with-alpha(0.2) : C.on-signal.with-alpha(0.1);
+                        clicked => { root.sure = false; root.modes = false; }
+                        Text { width: 100%; height: 100%; text: "Cancel"; color: C.on-signal; font-size: T.body; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Press {
+                        height: 44px; border-radius: 22px; label: "Allow everything"; ring: #ffffff;
+                        background: self.hover ? #33383a : C.on-signal;
+                        clicked => { root.set-mode("everything"); root.sure = false; root.modes = false; }
+                        Text { width: 100%; height: 100%; text: "Allow everything"; color: #ffffff; font-size: T.body; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+            }
+            for a in root.approvals: Ask { a: a; answer(y, c) => { root.answer(a.id, y, c); } }
+            if root.quick: Flickable {
+                vertical-stretch: 1;
+                content-width: self.width; content-height: ql.preferred-height;
+                ql := VerticalLayout {
+                    width: parent.width; alignment: start; spacing: 10px;
+                    HorizontalLayout { height: 36px; Heading { text: "Quick settings"; vertical-alignment: center; horizontal-stretch: 1; } Round { size: 36px; label: "Back to the chat"; icon: Icon.close; ink: C.dim; clicked => { root.quick = false; } } }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Quick { icon: root.wifi-on ? Icon.wifi : Icon.wifi-off; title: "Wi-Fi"; note: root.wifi != "" ? root.wifi : root.wifi-on ? "Not connected" : "Off"; on: root.wifi-on; clicked => { root.setting("Network"); } }
+                        Quick { icon: Icon.bluetooth; title: "Bluetooth"; note: !root.blue ? "Not available" : root.blue-on ? "On" : "Off"; on: root.blue-on; enabled: root.blue; clicked => { root.do("bluetooth", root.blue-on ? "{\"action\":\"off\"}" : "{\"action\":\"on\"}"); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Quick { icon: Icon.moon; title: "Dark"; note: C.dark ? "On" : "Off"; on: C.dark; clicked => { root.do("appearance", C.dark ? "{\"style\":\"light\"}" : "{\"style\":\"dark\"}"); } }
+                        Quick { icon: Icon.bell; title: "Do not disturb"; note: root.quiet ? "On" : "Off"; on: root.quiet; clicked => { root.do("display_set", root.quiet ? "{\"quiet\":false}" : "{\"quiet\":true}"); } }
+                    }
+                    Rectangle { height: 2px; }
+                    Volume { name: "Speaker"; icon: Icon.speaker; level: root.speaker; set(v) => { root.do("audio_set", "{\"target\":\"speaker\",\"percent\":" + v + "}"); } mute(m) => { root.do("audio_set", "{\"target\":\"speaker\",\"muted\":" + (m ? "true" : "false") + "}"); } }
+                    Volume { name: "Microphone"; icon: root.mic.muted ? Icon.mic-off : Icon.mic; level: root.mic; set(v) => { root.do("audio_set", "{\"target\":\"mic\",\"percent\":" + v + "}"); } mute(m) => { root.do("audio_set", "{\"target\":\"mic\",\"muted\":" + (m ? "true" : "false") + "}"); } }
+                    Rectangle { height: 2px; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        for b in [{ n: "Lock", i: Icon.lock }, { n: "Restart", i: Icon.restart }, { n: "Shut down", i: Icon.power }]: Press {
+                            horizontal-stretch: 1; height: 68px; border-radius: T.card; label: b.n;
+                            background: self.hover ? C.line : C.raised;
+                            clicked => { if (b.n == "Lock") { if (root.secured) { root.do("lock_screen", "{}"); } else { root.setting("Security"); } } else { root.do("power", b.n == "Restart" ? "{\"action\":\"restart\"}" : "{\"action\":\"shutdown\"}"); } }
+                            Glyph { y: 14px; source: b.i; }
+                            Text { y: 42px; text: b.n; color: C.ink; font-size: T.small; font-weight: 600; }
+                        }
+                    }
+                }
+            }
+            if !root.quick && root.log.length == 0: VerticalLayout {
+                vertical-stretch: 1; alignment: end; spacing: 8px;
+                Text { text: "What can I do for you?"; color: C.ink; font-size: 24px; font-weight: 700; wrap: word-wrap; }
+                Note { text: root.mic.known ? "Type below, or press the microphone and talk." : "Type below. Here are a few ideas."; }
+                Rectangle { height: 6px; }
+                for s in [{ i: "schedule", t: "Every morning at 8, tell me the weather and top news" }, { i: "agent", t: "Compare three USB microphones, one agent each" }, { i: "activity", t: "What is using the most memory?" }]: Press {
+                    height: 58px; border-radius: T.card; label: s.t;
+                    background: self.hover ? C.raised : C.card; border-width: 1px; border-color: C.line;
+                    animate background { duration: T.quick; }
+                    clicked => { root.ask(s.t); }
+                    Glyph { x: 16px; source: Icon.of(s.i); ink: C.accent; }
+                    Text { x: 48px; width: parent.width - 60px; height: 100%; text: s.t; color: C.ink; font-size: 14px; font-weight: 500; wrap: word-wrap; vertical-alignment: center; }
+                }
+                Rectangle { height: 4px; }
+            }
+            if !root.quick && root.log.length > 0: Record { vertical-stretch: 1; log: root.log; working: root.main-busy; copy(t) => { root.copy(t); } say(t) => { root.say(t); } }
+            if root.hint-note != "": Text { text: root.hint-note; color: C.dim; font-size: T.note; wrap: word-wrap; }
+            main-input := Composer {
+                hint: "Message Optimus"; working: root.main-busy; text <=> root.draft;
+                can-listen: root.mic.known; voice: root.voice; levels: root.levels;
+                send(t) => { root.quick = false; root.ask(t); } stop => { root.stop(1); } listen => { root.quick = false; root.listen(1); } hush => { root.hush(); }
+            }
+        }
+    }
+
+    // Home sits on the wallpaper. Covered whenever an app is showing.
+    if root.page == "Home": Rectangle {
+        x: 404px; y: 0; width: root.width - 404px; height: root.height - 80px;
+        Text { x: 24px; y: 22px; text: root.clock; color: C.dark ? #f2f7f8 : #11242c; font-size: 88px; font-weight: 300; letter-spacing: -2px; }
+        Text { x: 28px; y: 130px; text: root.date; color: C.dark ? #d5e2e6 : #1c3640; font-size: 19px; font-weight: 600; }
+        HorizontalLayout {
+            x: 16px; y: 184px; width: parent.width - 32px; height: parent.height - 196px; spacing: 14px;
+            Flickable {
+                horizontal-stretch: 1;
+                content-width: self.width; content-height: fl.preferred-height;
+                fl := VerticalLayout {
+                    width: parent.width; alignment: start; spacing: 12px;
+                    if !root.secured && !root.pw-later: Group {
+                        VerticalLayout {
+                            padding: 22px; spacing: 10px;
+                            Heading { text: "Choose a password"; }
+                            Note { text: "It opens the screen when Optimus starts and after a break. Nobody can look it up for you, so pick one you will remember."; }
+                            Password { old <=> root.pw-old; new <=> root.pw-new; again <=> root.pw-again; wait: root.pw-wait; note: root.pw-note; bad: root.pw-bad; later: true; save => { root.save-password(); } skip => { root.pw-later = true; } }
+                        }
+                    }
+                    if !root.ready: Group {
+                        VerticalLayout {
+                            padding: 22px; spacing: 10px;
+                            Heading { text: "Choose a model to begin"; }
+                            Note { text: "Optimus thinks with a model service you pick, such as Anthropic, OpenAI or one on your own network. You need its API key."; }
+                            HorizontalLayout { alignment: start; padding-top: 6px; Button { primary: true; text: "Set up a model"; clicked => { root.setting("Models"); } } }
+                        }
+                    }
+                    if root.ready && root.feed.length == 0: Group {
+                        VerticalLayout {
+                            padding: 22px; spacing: 8px;
+                            Heading { text: "You are all caught up"; }
+                            Note { text: "Results from helpers, schedules and timers appear here."; }
+                        }
+                    }
+                    for c in root.feed: Group {
+                        VerticalLayout {
+                            padding: 18px; padding-bottom: 12px; spacing: 8px;
+                            HorizontalLayout {
+                                spacing: 12px;
+                                VerticalLayout { alignment: start; Tile { size: 34px; icon: c.kind == "failed" ? "alert" : c.kind; } }
+                                VerticalLayout {
+                                    horizontal-stretch: 1; alignment: center;
+                                    Text { text: c.title; color: c.kind == "failed" ? C.bad : C.ink; font-size: 16px; font-weight: 700; overflow: elide; }
+                                    Text { text: c.when; color: C.dim; font-size: T.small; }
+                                }
+                                VerticalLayout { alignment: start; Round { size: 32px; label: "Dismiss " + c.title; icon: Icon.close; ink: C.dim; clicked => { root.dismiss(c.id); } } }
+                            }
+                            Text { text: c.text; color: C.ink; font-size: T.body; wrap: word-wrap; }
+                            HorizontalLayout { alignment: start; if c.chat > 0: Button { small: true; text: "Continue this"; clicked => { root.go("Chats"); root.select-chat(c.chat); } } }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                width: 270px; alignment: start; spacing: 12px;
+                if root.working > 0: Group {
+                    VerticalLayout {
+                        padding: 18px; spacing: 8px;
+                        Label { text: "Working now"; }
+                        for c in root.active: Press {
+                            height: 26px; label: c.title;
+                            clicked => { if (c.id != 1) { root.go("Chats"); root.select-chat(c.id); } }
+                            Rectangle { x: 1px; width: 8px; height: 8px; border-radius: 4px; background: C.accent; opacity: 0.4 + 0.6 * abs(sin(mod(animation-tick() / 1ms, 1600) / 1600 * 180deg)); }
+                            Text { x: 18px; width: parent.width - 18px; height: 100%; text: c.title; color: C.ink; font-size: 14px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+                }
+                Group {
+                    VerticalLayout {
+                        padding: 18px; spacing: 10px;
+                        Label { text: "Coming up"; }
+                        if root.jobs.length == 0 && root.soon.length == 0: Note { text: "Nothing planned. Ask for a reminder or a daily brief."; }
+                        for s in root.soon: Press {
+                            height: 36px; label: s.title + ", " + s.when;
+                            clicked => { root.cal-picked = s.date; root.cal-writing = false; root.go("Calendar"); }
+                            Rectangle { x: 0; y: 3px; width: 4px; height: parent.height - 6px; border-radius: 2px; background: C.accent; }
+                            Text { x: 12px; y: 0; width: parent.width - 12px; text: s.title; color: C.ink; font-size: T.body; font-weight: 600; overflow: elide; }
+                            Text { x: 12px; y: 19px; width: parent.width - 12px; text: s.when; color: C.dim; font-size: T.note; overflow: elide; }
+                        }
+                        for j[i] in root.jobs: VerticalLayout {
+                            if i < 4 - root.soon.length && j.on: VerticalLayout {
+                                spacing: 1px;
+                                Text { text: j.title; color: C.ink; font-size: T.body; font-weight: 600; overflow: elide; }
+                                Text { text: j.next; color: C.dim; font-size: T.note; }
+                            }
+                        }
+                    }
+                }
+                if root.playing.source != "": Group {
+                    VerticalLayout {
+                        padding: 14px; spacing: 10px;
+                        Press {
+                            height: 48px; label: "Open Music"; clicked => { root.go("Music"); }
+                            Cover { x: 0; size: 48px; picture: root.playing.cover; }
+                            Text { x: 60px; y: 5px; width: parent.width - 60px; text: root.playing.title; color: C.ink; font-size: 14px; font-weight: 700; overflow: elide; }
+                            Text { x: 60px; y: 26px; width: parent.width - 60px; text: root.playing.artist; color: C.dim; font-size: T.note; overflow: elide; }
+                        }
+                        Keys { size: 42px; on: root.playing.on; media(a) => { root.do("media", "{\"action\":\"" + a + "\"}"); } }
+                    }
+                }
+                Group {
+                    HorizontalLayout {
+                        padding: 14px; alignment: space-between;
+                        for a[i] in root.apps: Rectangle {
+                            width: i < 4 ? 52px : 0px; height: 52px; visible: i < 4;
+                            if i < 4: Press { width: 52px; height: 52px; label: "Open " + a.label; background: self.hover ? C.raised : transparent; clicked => { root.open-app(a.name); } Tile { size: 42px; icon: a.icon; picture: a.picture; } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.page != "Home": Panel {
+        x: 404px; y: 12px; width: root.width - 416px; height: root.height - 92px;
+
+        if root.page == "Chats": HorizontalLayout {
+            VerticalLayout {
+                width: 270px;
+                padding: 18px; spacing: 12px;
+                Button { text: "New side chat"; clicked => { root.select-chat(0); } }
+                Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: cl.preferred-height;
+                    cl := VerticalLayout {
+                        width: parent.width; alignment: start; spacing: 2px;
+                        for c in root.chats: Press {
+                            height: 62px; label: c.title; border-radius: T.card;
+                            background: root.open-chat == c.id ? C.raised : self.hover ? C.raised.with-alpha(0.5) : transparent;
+                            clicked => { root.select-chat(c.id); }
+                            Tile { x: 10px; size: 32px; icon: c.kind == "agent" ? "agent" : c.kind == "scheduled" ? "schedule" : "chats"; }
+                            Text { x: 52px; y: 12px; width: parent.width - 62px; text: c.title; color: C.ink; font-size: 14px; font-weight: 600; overflow: elide; }
+                            Text { x: 52px; y: 33px; width: parent.width - 62px; text: c.busy ? "Working" : c.last; color: c.busy ? C.accent : C.dim; font-size: T.note; overflow: elide; }
+                        }
+                    }
+                }
+            }
+            Rectangle { width: 1px; background: C.line; }
+            VerticalLayout {
+                padding: 20px; padding-left: 28px; padding-right: 28px; spacing: 12px;
+                if root.open-chat == 0: VerticalLayout {
+                    vertical-stretch: 1; alignment: center; spacing: 8px;
+                    Heading { text: "Start something on the side"; horizontal-alignment: center; }
+                    Note { text: "It runs next to your main chat, with its own browser tab."; horizontal-alignment: center; }
+                }
+                if root.open-chat > 0: HorizontalLayout { alignment: end; Button { small: true; quiet: true; ink: C.dim; text: "Close chat"; clicked => { root.close-chat(root.open-chat); } } }
+                if root.open-chat > 0: Record { vertical-stretch: 1; column: 530px; log: root.side-log; working: root.side-busy; copy(t) => { root.copy(t); } say(t) => { root.say(t); } }
+                Composer {
+                    hint: root.open-chat == 0 ? "Message a new side chat" : "Reply"; working: root.side-busy && root.open-chat > 0;
+                    send(t) => { root.side(t); } stop => { root.stop(root.open-chat); }
+                }
+            }
+        }
+
+        if root.page == "Apps": VerticalLayout {
+            padding: 28px; padding-top: 22px; padding-bottom: 0px; spacing: 18px;
+            HorizontalLayout {
+                spacing: 14px; height: 44px;
+                VerticalLayout { alignment: center; Segments { width: 220px; options: ["Your apps", "Get more"]; current: root.store ? 1 : 0; chosen(i) => { root.store = i == 1; root.store-note = ""; root.load(i == 1 ? "Store" : "Apps"); } } }
+                Rectangle { horizontal-stretch: 1; }
+                if root.store: Input { width: 320px; label: "Search for apps"; hint: "Search for apps"; text <=> root.store-query; accepted => { root.search-store(root.store-query); } }
+                if root.store: Round { size: 44px; label: "Search"; icon: Icon.search; fill: C.accent; ink: C.on-accent; clicked => { root.search-store(root.store-query); } }
+            }
+            if root.store && root.store-note != "": Text { text: root.store-note; color: C.dim; font-size: T.note; wrap: word-wrap; }
+            if !root.store: Flickable {
+                vertical-stretch: 1;
+                content-width: self.width; content-height: grid.height + 28px;
+                grid := Rectangle {
+                    y: 0; width: parent.width;
+                    property <length> step: self.width / 6;
+                    height: ceil(root.apps.length / 6) * 128px;
+                    for a[i] in root.apps: Press {
+                        x: mod(i, 6) * grid.step + 2px; y: floor(i / 6) * 128px;
+                        width: grid.step - 4px; height: 122px; border-radius: T.card;
+                        label: a.label;
+                        background: self.down ? C.line : self.hover ? C.raised : transparent;
+                        animate background { duration: T.quick; }
+                        clicked => { root.open-app(a.name); }
+                        Tile { y: 14px; size: 56px; icon: a.icon; picture: a.picture; }
+                        Text { x: 6px; y: 78px; width: parent.width - 12px; height: 38px; text: a.label; color: C.ink; font-size: T.note; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }
+                    }
+                }
+            }
+            if root.store: Flickable {
+                vertical-stretch: 1;
+                content-width: self.width; content-height: sl.preferred-height;
+                sl := VerticalLayout {
+                    width: parent.width; alignment: start; padding-bottom: 28px;
+                    if root.products.length == 0: Note { text: "Nothing found. Try a different word."; }
+                    for p in root.products: VerticalLayout {
+                        if p.head: Text { height: 44px; text: p.group; color: C.ink; font-size: T.title; font-weight: 700; vertical-alignment: center; }
+                        Rectangle {
+                            height: 60px;
+                            Text { x: 0; y: 10px; width: parent.width - 140px; text: p.name; color: C.ink; font-size: T.body; font-weight: 600; overflow: elide; }
+                            Text { x: 0; y: 31px; width: parent.width - 140px; text: p.about; color: C.dim; font-size: T.note; overflow: elide; }
+                            Button { x: parent.width - self.width; small: true; width: 110px; quiet: p.installed; ink: p.installed ? C.dim : self.primary ? C.on-accent : C.ink; text: root.changing == p.package ? "Working" : p.installed ? "Remove" : "Install"; enabled: root.changing == ""; clicked => { root.change-app(p.package, !p.installed); } }
+                            Rule { y: parent.height - 1px; }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.page == "Calendar": Month {
+            days: root.cal-days; title: root.cal-title; prev: root.cal-prev; next: root.cal-next; today: root.cal-today;
+            picked <=> root.cal-picked; writing <=> root.cal-writing; form <=> root.cal-form; note <=> root.cal-note; wait <=> root.cal-wait;
+            turn(m) => { root.turn-month(m); }
+            save => {
+                root.cal-wait = true; root.cal-note = "";
+                root.save-event({ id: self.form.id, title: self.f-title, place: self.f-place, notes: self.form.notes, time: "", span: "", all-day: self.form.all-day, date: self.form.date, first: self.f-date, from: self.f-from, last: self.f-last, to: self.f-to, repeat: self.form.repeat, remind: self.form.remind });
+            }
+            remove(i, d) => { root.remove-event(i, d); }
+        }
+        if root.page == "Music": VerticalLayout {
+            padding: 28px; padding-top: 22px; padding-bottom: 0px; spacing: 14px;
+            HorizontalLayout {
+                spacing: 10px; height: 44px;
+                VerticalLayout { alignment: center; Segments { width: 220px; options: ["Your songs", "Spotify"]; current: root.spotify ? 1 : 0; chosen(i) => { root.spotify = i == 1; root.music-query = ""; root.music-note = ""; root.choosing = false; root.find-songs(); } } }
+                Rectangle { horizontal-stretch: 1; }
+                if !root.spotify || root.spotify-on: Input { width: 320px; label: "Search for music"; hint: "Song, artist or album"; text <=> root.music-query; accepted => { root.find-songs(); } }
+                if !root.spotify || root.spotify-on: Round { size: 44px; label: "Search"; icon: Icon.search; fill: C.accent; ink: C.on-accent; clicked => { root.find-songs(); } }
+            }
+            if root.music-note != "": Text { text: root.music-note; color: C.dim; font-size: T.note; wrap: word-wrap; }
+            if root.spotify && !root.spotify-on: Flickable {
+                vertical-stretch: 1; content-width: self.width; content-height: cs.preferred-height;
+                cs := VerticalLayout {
+                    width: parent.width; alignment: start; spacing: 14px;
+                    Heading { text: "Connect Spotify"; }
+                    Note { text: "You sign in on Spotify's own page. Optimus never sees your password. Spotify asks for a Premium account and an app of your own, which is free:"; }
+                    Group {
+                        for s[i] in ["Open developer.spotify.com/dashboard and create an app. Tick Web API.", "As the Redirect URI, enter http://127.0.0.1:8898/callback", "Copy the app's Client ID and paste it here."]: Rectangle {
+                            height: 50px;
+                            Rectangle { x: 16px; width: 26px; height: 26px; border-radius: 13px; background: C.raised; Text { text: i + 1; color: C.ink; font-size: T.note; font-weight: 700; } }
+                            Text { x: 56px; width: parent.width - 72px; height: 100%; text: s; color: C.ink; font-size: 14px; vertical-alignment: center; overflow: elide; }
+                            if i > 0: Rule { y: 0; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Input { horizontal-stretch: 1; label: "Client ID"; hint: "Client ID"; text <=> root.spotify-id; accepted => { root.spotify-do(root.spotify-id); } }
+                        if !root.spotify-wait: Button { primary: true; text: "Connect"; enabled: root.spotify-id != ""; clicked => { root.spotify-do(root.spotify-id); } }
+                        if root.spotify-wait: Button { text: "Cancel"; clicked => { root.spotify-do("cancel"); } }
+                    }
+                    HorizontalLayout { alignment: start; Button { small: true; text: "Open Spotify's developer page"; clicked => { root.do("browser_open", "{\"url\":\"https://developer.spotify.com/dashboard\"}"); } } }
+                }
+            }
+            if root.spotify && root.spotify-on && root.choosing: Group {
+                vertical-stretch: 0;
+                for s in root.speakers: VerticalLayout {
+                    Row { height: 60px; title: s.name; Button { small: true; quiet: s.active; text: s.active ? "Playing here" : "Play there"; enabled: !s.active; clicked => { root.choosing = false; root.do("music_device", "{\"id\":\"" + s.id + "\"}"); } } }
+                    Rule {}
+                }
+                Row { height: 64px; title: "This device"; note: "Opens Spotify's page in the browser"; Button { small: true; text: "Play here"; clicked => { root.choosing = false; root.music-note = "Opening Spotify here. This takes a moment."; root.do("music_device", "{}"); } } }
+                Rule {}
+                Row { height: 60px; title: "Spotify account"; Button { small: true; quiet: true; ink: C.dim; text: "Disconnect"; clicked => { root.choosing = false; root.spotify-do("forget"); } } }
+            }
+            if !root.spotify && root.songs.length == 0 && root.music-query == "": VerticalLayout {
+                vertical-stretch: 1; alignment: center; spacing: 10px;
+                Heading { text: "Your Music folder is empty"; horizontal-alignment: center; }
+                Note { text: "Copy songs there, for example from a USB stick, and they appear here."; horizontal-alignment: center; }
+                HorizontalLayout { alignment: center; Button { text: "Open Files"; clicked => { root.open-app(root.files-app()); } } }
+            }
+            if (!root.spotify && (root.songs.length > 0 || root.music-query != "")) || (root.spotify && root.spotify-on): ListView {
+                vertical-stretch: 1;
+                for s in root.songs: Press {
+                    height: 54px; border-radius: T.radius; label: "Play " + s.title + ", " + s.artist;
+                    property <bool> current: s.id == root.playing.id;
+                    background: self.hover ? C.raised : transparent;
+                    clicked => { root.pick-song(s.id); }
+                    Text { x: 12px; y: 9px; width: parent.width * 0.55; text: s.title; color: parent.current ? C.accent : C.ink; font-size: T.body; font-weight: parent.current ? 700 : 600; overflow: elide; }
+                    Text { x: 12px; y: 29px; width: parent.width * 0.55; text: s.artist; color: C.dim; font-size: T.note; overflow: elide; }
+                    Text { x: parent.width * 0.6; width: parent.width * 0.3; height: 100%; text: s.album; color: C.dim; font-size: T.note; vertical-alignment: center; overflow: elide; }
+                    Text { x: parent.width - 72px; width: 58px; height: 100%; text: s.length; color: C.dim; font-size: T.note; vertical-alignment: center; horizontal-alignment: right; }
+                }
+            }
+            if root.playing.source != "" || (root.spotify && root.spotify-on): VerticalLayout {
+                padding-bottom: 14px; spacing: 10px;
+                bar := Press {
+                    property <float> part: root.playing.secs > 0 ? min(1, root.playing.at / root.playing.secs) : 0;
+                    height: 16px; label: "Position in the song"; enabled: root.playing.secs > 0;
+                    clicked => { root.do("music_seek", "{\"to\":" + round(self.touch-x / self.width * root.playing.secs) + "}"); }
+                    Rectangle { height: 4px; border-radius: 2px; background: C.line; }
+                    Rectangle { x: 0; width: parent.width * bar.part; height: 4px; border-radius: 2px; background: C.accent; }
+                }
+                HorizontalLayout {
+                    height: 60px; spacing: 14px;
+                    VerticalLayout { alignment: center; Cover { size: 56px; picture: root.playing.cover; } }
+                    VerticalLayout {
+                        width: 250px; alignment: center; spacing: 2px;
+                        Text { text: root.playing.source == "" ? "Nothing is playing" : root.playing.title; color: C.ink; font-size: T.body; font-weight: 700; overflow: elide; }
+                        Text { text: root.playing.artist; color: C.dim; font-size: T.note; overflow: elide; }
+                    }
+                    Keys { horizontal-stretch: 1; on: root.playing.on; media(a) => { root.do("media", "{\"action\":\"" + a + "\"}"); } }
+                    VerticalLayout {
+                        width: 170px; alignment: center; spacing: 2px;
+                        if root.playing.secs > 0: Text { text: root.clock-of(root.playing.at) + " / " + root.clock-of(root.playing.secs); color: C.dim; font-size: T.note; horizontal-alignment: right; }
+                        if root.spotify && root.spotify-on: HorizontalLayout { alignment: end; Button { small: true; text: root.playing.device != "" ? root.playing.device : "Choose a speaker"; max-width: 170px; clicked => { root.choosing = !root.choosing; root.find-songs(); } } }
+                    }
+                }
+            }
+        }
+
+        if root.page == "Activity": VerticalLayout {
+            padding: 28px; padding-top: 22px; padding-bottom: 16px; spacing: 14px;
+            HorizontalLayout {
+                spacing: 32px; height: 106px;
+                Gauge { horizontal-stretch: 1; name: "Processor"; value: root.cpu; note: root.cpu-note; history: root.cpu-history; }
+                Gauge { horizontal-stretch: 1; name: "Memory"; value: root.mem; note: root.mem-note; history: root.mem-history; }
+            }
+            Label { text: root.facts; }
+            VerticalLayout {
+                vertical-stretch: 1;
+                HorizontalLayout {
+                    height: 32px;
+                    padding-left: 12px;
+                    Text { horizontal-stretch: 1; text: "Program"; color: C.dim; font-size: T.note; vertical-alignment: center; }
+                    Press { width: 130px; label: "Sort by processor"; clicked => { root.by-cpu = true; root.sort-tasks(); } Text { x: 0; width: parent.width - 12px; height: 100%; text: "Processor"; color: root.by-cpu ? C.ink : C.dim; font-size: T.note; font-weight: root.by-cpu ? 700 : 400; horizontal-alignment: right; vertical-alignment: center; } }
+                    Press { width: 130px; label: "Sort by memory"; clicked => { root.by-cpu = false; root.sort-tasks(); } Text { x: 0; width: parent.width - 12px; height: 100%; text: "Memory"; color: root.by-cpu ? C.dim : C.ink; font-size: T.note; font-weight: root.by-cpu ? 400 : 700; horizontal-alignment: right; vertical-alignment: center; } }
+                }
+                Rule {}
+                Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: tl.preferred-height;
+                    tl := VerticalLayout {
+                        width: parent.width; alignment: start;
+                        for t in root.tasks: Press {
+                            height: 36px; label: t.name + ", " + t.cpu + " processor, " + t.mem + " memory"; border-radius: 0px;
+                            background: root.picked-task == t.name ? C.raised : self.hover ? C.raised.with-alpha(0.5) : transparent;
+                            clicked => { root.picked-task = root.picked-task == t.name ? "" : t.name; }
+                            Text { x: 12px; height: 100%; width: parent.width - 290px; text: t.count > 1 ? t.name + " (" + t.count + ")" : t.name; color: C.ink; font-size: 14px; vertical-alignment: center; overflow: elide; }
+                            Text { x: parent.width - 260px; width: 118px; height: 100%; text: t.cpu; color: C.ink; font-size: T.note; horizontal-alignment: right; vertical-alignment: center; }
+                            Text { x: parent.width - 130px; width: 118px; height: 100%; text: t.mem; color: C.ink; font-size: T.note; horizontal-alignment: right; vertical-alignment: center; }
+                            if root.picked-task == t.name && t.can-end: Press {
+                                x: parent.width - 372px; y: 3px; width: 96px; height: 30px; label: "End " + t.name;
+                                background: self.hover ? C.bad : C.bad.with-alpha(0.12);
+                                clicked => { root.end-task(t.name); }
+                                Text { width: 100%; height: 100%; text: "End"; color: parent.hover ? C.pane : C.bad; font-size: T.note; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                            if root.picked-task == t.name && !t.can-end: Text { x: parent.width - 440px; width: 164px; height: 100%; text: "Part of the system"; color: C.dim; font-size: T.note; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.page == "Settings": HorizontalLayout {
+            VerticalLayout {
+                width: 180px; alignment: start; padding: 16px; padding-right: 6px; spacing: 2px;
+                for s in ["Models", "Voice", "Memory", "Network", "Sound", "Display", "Security", "Schedules", "Connectors", "System"]: Press {
+                    height: 44px; label: s;
+                    background: root.section == s ? C.raised : self.hover ? C.raised.with-alpha(0.5) : transparent;
+                    clicked => { root.section = s; root.pw-note = ""; root.load("Settings"); }
+                    Text { x: 14px; height: 100%; text: s; color: root.section == s ? C.accent : C.ink; font-size: T.body; font-weight: root.section == s ? 700 : 500; vertical-alignment: center; }
+                }
+            }
+            Rectangle { width: 1px; background: C.line; }
+            if root.section == "Models": HorizontalLayout {
+                horizontal-stretch: 1;
+                Flickable {
+                    width: 206px;
+                    content-width: self.width;
+                    content-height: pl.preferred-height;
+                    pl := VerticalLayout {
+                        x: 8px; width: parent.width - 16px; alignment: start; padding-top: 24px;
+                        for p in root.providers: Press {
+                            height: 50px; label: p.name;
+                            background: root.edit.id == p.id ? C.raised : self.hover ? C.raised.with-alpha(0.5) : transparent;
+                            clicked => { root.edit = p; root.form-url = p.base-url; root.form-key = ""; root.form-model = p.model; root.form-note = ""; root.offers = []; }
+                            Text { x: 12px; y: p.active || p.key ? 7px : 15px; width: parent.width - 20px; text: p.name; color: C.ink; font-size: 14px; font-weight: p.active ? 700 : 400; overflow: elide; }
+                            if p.active || p.key: Text { x: 12px; y: 27px; text: p.active && !root.ready ? "Needs a key" : p.active ? "In use" : "Key saved"; color: C.dim; font-size: T.small; }
+                        }
+                    }
+                }
+                Page {
+                    horizontal-stretch: 1;
+                    Heading { text: root.edit.name; }
+                    Rectangle { height: 18px; }
+                    Label { text: "Address"; }
+                    Rectangle { height: 6px; }
+                    Input { label: "Address"; hint: "https://"; text <=> root.form-url; }
+                    Rectangle { height: 14px; }
+                    Label { text: "API key"; }
+                    Rectangle { height: 6px; }
+                    Input { label: "API key"; secret: true; text <=> root.form-key; hint: root.edit.key ? "Saved. Enter a new one to replace it." : root.edit.id == "local" ? "Not needed for most" : "Paste or type it here"; }
+                    Rectangle { height: 14px; }
+                    Label { text: "Model"; }
+                    Rectangle { height: 6px; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Input { horizontal-stretch: 1; label: "Model"; hint: "Exact name"; text <=> root.form-model; }
+                        Button { text: "Find"; enabled: !root.form-wait; clicked => { root.form-wait = true; root.form-note = "Asking the service"; root.form-bad = false; root.find-models(root.edit.id, root.form-url, root.form-key); } }
+                    }
+                    if root.offers.length > 0: Rectangle {
+                        height: 176px; background: C.card; border-width: 1px; border-color: C.line; border-radius: T.radius; clip: true;
+                        Flickable {
+                            content-width: self.width; content-height: ol.preferred-height;
+                            ol := VerticalLayout {
+                                width: parent.width; alignment: start;
+                                for o in root.offers: Press {
+                                    height: 36px; label: o; border-radius: 0px;
+                                    background: self.hover ? C.raised : transparent;
+                                    clicked => { root.form-model = o; root.offers = []; root.form-note = ""; }
+                                    Text { x: 14px; width: parent.width - 28px; height: 100%; text: o; color: C.ink; font-size: T.note; vertical-alignment: center; overflow: elide; }
+                                }
+                            }
+                        }
+                    }
+                    if root.edit.anthropic: Rectangle { height: 14px; }
+                    if root.edit.anthropic: Label { text: "Effort"; }
+                    if root.edit.anthropic: Rectangle { height: 6px; }
+                    if root.edit.anthropic: Segments { options: ["Low", "Medium", "High"]; current: root.edit.effort; chosen(i) => { root.edit.effort = i; } }
+                    Rectangle { height: 20px; }
+                    HorizontalLayout {
+                        alignment: start; spacing: 14px;
+                        Button { primary: true; text: root.edit.active ? "Save" : "Use this service"; enabled: !root.form-wait; clicked => { root.form-wait = true; root.save-model(root.edit.id, root.form-url, root.form-model, root.edit.effort, root.form-key); } }
+                    }
+                    Rectangle { height: 10px; }
+                    Text { text: root.form-note == "" ? "The key stays on this device. Optimus never reads it aloud, shows it or sends it anywhere else." : root.form-note; color: root.form-bad ? C.bad : root.form-note == "" ? C.dim : C.ink; font-size: T.note; wrap: word-wrap; }
+                }
+            }
+            if root.section == "Voice": Page {
+                horizontal-stretch: 1;
+                Group {
+                    Row { title: "Read answers aloud"; Segments { width: 270px; options: ["If I spoke", "Always", "Never"]; current: root.aloud == "always" ? 1 : root.aloud == "never" ? 2 : 0; chosen(i) => { root.do("voice_set", i == 0 ? "{\"aloud\":\"voice\"}" : i == 1 ? "{\"aloud\":\"always\"}" : "{\"aloud\":\"never\"}"); } } }
+                    Rule {}
+                    Row { title: "Listen for \"hey Optimus\""; note: "Checked on this device. Nothing is sent before you say it."; Toggle { label: "Listen for hey Optimus"; on: root.wake; clicked => { root.set-wake(!root.wake); } } }
+                }
+                Rectangle { height: 22px; }
+                Heading { text: "Who listens"; }
+                Rectangle { height: 10px; }
+                Segments { options: [for0(root.speech, 0), for0(root.speech, 1), for0(root.speech, 2), for0(root.speech, 3), for0(root.speech, 4), for0(root.speech, 5)]; current: index(root.hear.id); chosen(i) => { root.hear = root.speech[i]; root.hear-model = root.speech[i].hear; root.speech-key = ""; root.speech-note = ""; } }
+                Rectangle { height: 8px; }
+                Note { font-size: T.note; text: root.hear.id == "device" ? "Private and free. Understands simple commands well, longer sentences poorly." : "Your voice is sent to this service each time you press the microphone."; }
+                if root.hear.id != "device": Rectangle { height: 10px; }
+                if root.hear.id != "device": Input { label: "Listening model"; hint: "Model name"; text <=> root.hear-model; }
+                if root.hear.id != "device" && !root.hear.ready: Rectangle { height: 8px; }
+                if root.hear.id != "device" && !root.hear.ready: Input { label: "API key"; secret: true; hint: "API key for " + root.hear.name; text <=> root.speech-key; }
+                Rectangle { height: 10px; }
+                HorizontalLayout { alignment: start; Button { small: true; text: "Save"; clicked => { root.save-speech("hear", root.hear.id, root.hear-model, "", root.speech-key); } } }
+                Rectangle { height: 22px; }
+                Heading { text: "Who speaks"; }
+                Rectangle { height: 10px; }
+                Segments { options: [for0(root.speech, 0), for0(root.speech, 1), for0(root.speech, 2), for0(root.speech, 3), for0(root.speech, 4), for0(root.speech, 5)]; current: index(root.speak.id); chosen(i) => { root.speak = root.speech[i]; root.speak-model = root.speech[i].say; root.speak-voice = root.speech[i].voice; root.speech-key = ""; root.speech-note = ""; } }
+                Rectangle { height: 8px; }
+                Note { font-size: T.note; text: root.speak.id == "device" ? "Works without internet. Sounds like a robot." : "Answers are sent to this service to be spoken."; }
+                if root.speak.id != "device": Rectangle { height: 10px; }
+                if root.speak.id != "device": HorizontalLayout { spacing: 8px; Input { horizontal-stretch: 2; label: "Speaking model"; hint: "Model name"; text <=> root.speak-model; } Input { horizontal-stretch: 1; label: "Voice"; hint: "Voice"; text <=> root.speak-voice; } }
+                if root.speak.id != "device" && !root.speak.ready: Rectangle { height: 8px; }
+                if root.speak.id != "device" && !root.speak.ready: Input { label: "API key"; secret: true; hint: "API key for " + root.speak.name; text <=> root.speech-key; }
+                Rectangle { height: 10px; }
+                HorizontalLayout { alignment: start; spacing: 10px; Button { small: true; text: "Save"; clicked => { root.save-speech("say", root.speak.id, root.speak-model, root.speak-voice, root.speech-key); } } Button { small: true; quiet: true; text: "Try it"; clicked => { root.say("Hello, this is how I sound."); } } }
+                if root.speech-note != "": Rectangle { height: 10px; }
+                if root.speech-note != "": Text { text: root.speech-note; color: root.speech-bad ? C.bad : C.good; font-size: T.note; wrap: word-wrap; }
+            }
+            if root.section == "Memory": Page {
+                horizontal-stretch: 1;
+                Group {
+                    Row { title: "Remember things about me"; note: "Say \"remember that...\" any time. Passwords are never kept."; Toggle { label: "Remember things about me"; on: root.remembers; clicked => { root.do("memory_switch", root.remembers ? "{\"on\":false}" : "{\"on\":true}"); } } }
+                    Rule {}
+                    Row { title: "Past conversations"; note: root.talks == 0 ? "None kept" : root.talks + " kept on this device, so Optimus can look things up"; Button { small: true; text: "Delete all"; enabled: root.talks > 0; clicked => { root.do("talks_forget", "{}"); } } }
+                }
+                Rectangle { height: 22px; }
+                Heading { text: "What Optimus remembers"; }
+                Rectangle { height: 10px; }
+                if root.memories.length == 0: Note { text: "Nothing yet."; }
+                if root.memories.length > 0: Group {
+                    for m[i] in root.memories: VerticalLayout {
+                        if i > 0: Rule {}
+                        Row { title: m.text; note: m.private ? m.when + ", from your files, used only when needed" : m.when; Round { size: 36px; label: "Forget: " + m.text; icon: Icon.close; ink: C.dim; clicked => { root.do("memory_forget", "{\"id\":" + m.id + "}"); } } }
+                    }
+                }
+            }
+            if root.section == "Network": Page {
+                horizontal-stretch: 1;
+                Group {
+                    Row { title: "Wi-Fi"; note: root.wifi != "" ? "Connected to " + root.wifi : root.wifi-on ? "Not connected" : "Off"; Button { small: true; quiet: true; text: root.scanning ? "Searching" : "Search"; enabled: !root.scanning && root.wifi-on; clicked => { root.scan(); } } Toggle { label: "Wi-Fi"; on: root.wifi-on; clicked => { root.do("wifi_power", root.wifi-on ? "{\"on\":false}" : "{\"on\":true}"); } } }
+                    for n in root.networks: VerticalLayout {
+                        Rule {}
+                        Press {
+                            height: 50px; label: n.name; background: self.hover ? C.raised : transparent;
+                            clicked => { if (!n.active) { root.form-key = ""; root.net-note = ""; if (n.known || !n.secure) { root.join(n.name, ""); } else { root.joining = root.joining == n.name ? "" : n.name; } } }
+                            Glyph { x: 18px; source: Icon.wifi; ink: n.active ? C.accent : C.ink; opacity: 0.4 + n.signal / 170; }
+                            Text { x: 50px; width: parent.width - 170px; height: 100%; text: n.name; color: C.ink; font-size: 14px; font-weight: n.active ? 700 : 500; vertical-alignment: center; overflow: elide; }
+                            Text { x: parent.width - 118px; width: 100px; height: 100%; text: n.active ? "Connected" : n.known ? "Saved" : n.secure ? "" : "Open"; color: n.active ? C.accent : C.dim; font-size: T.note; horizontal-alignment: right; vertical-alignment: center; }
+                            if n.secure && !n.known && !n.active: Glyph { x: parent.width - 36px; width: 16px; height: 16px; source: Icon.lock; ink: C.dim; }
+                        }
+                        if root.joining == n.name: HorizontalLayout { padding: 14px; padding-top: 2px; spacing: 8px; Input { horizontal-stretch: 1; label: "Password for " + n.name; hint: "Password"; secret: true; text <=> root.form-key; accepted => { root.join(n.name, root.form-key); } } Button { primary: true; text: "Join"; clicked => { root.join(n.name, root.form-key); } } }
+                    }
+                }
+                if root.net-note != "": Rectangle { height: 10px; }
+                if root.net-note != "": Text { text: root.net-note; color: C.ink; font-size: T.note; wrap: word-wrap; }
+                Rectangle { height: 16px; }
+                Group {
+                    Row { title: "Bluetooth"; note: !root.blue ? "Not available on this device" : root.blue-on ? "On" : "Off"; Toggle { label: "Bluetooth"; enabled: root.blue; on: root.blue-on; clicked => { root.do("bluetooth", root.blue-on ? "{\"action\":\"off\"}" : "{\"action\":\"on\"}"); } } }
+                    for d in root.devices: VerticalLayout {
+                        Rule {}
+                        Row { title: d.name; note: d.connected ? "Connected" : d.paired ? "Paired" : ""; Button { small: true; text: d.connected ? "Disconnect" : d.paired ? "Connect" : "Pair"; clicked => { root.do("bluetooth", "{\"action\":\"" + (d.connected ? "disconnect" : d.paired ? "connect" : "pair") + "\",\"address\":\"" + d.address + "\"}"); } } }
+                    }
+                }
+            }
+            if root.section == "Sound": Page {
+                horizontal-stretch: 1;
+                Group {
+                    VerticalLayout {
+                        padding: 16px; spacing: 12px;
+                        Volume { name: "Speaker"; icon: Icon.speaker; level: root.speaker; set(v) => { root.do("audio_set", "{\"target\":\"speaker\",\"percent\":" + v + "}"); } mute(m) => { root.do("audio_set", "{\"target\":\"speaker\",\"muted\":" + (m ? "true" : "false") + "}"); } }
+                        Volume { name: "Microphone"; icon: root.mic.muted ? Icon.mic-off : Icon.mic; level: root.mic; set(v) => { root.do("audio_set", "{\"target\":\"mic\",\"percent\":" + v + "}"); } mute(m) => { root.do("audio_set", "{\"target\":\"mic\",\"muted\":" + (m ? "true" : "false") + "}"); } }
+                    }
+                }
+                if !root.mic.known: Rectangle { height: 12px; }
+                if !root.mic.known: Note { text: "Plug in a USB microphone or pair a headset to talk to Optimus."; }
+            }
+            if root.section == "Display": Page {
+                horizontal-stretch: 1;
+                Group {
+                    Row { title: "Style"; Segments { width: 200px; options: ["Light", "Dark"]; current: C.dark ? 1 : 0; chosen(i) => { root.do("appearance", i == 0 ? "{\"style\":\"light\"}" : "{\"style\":\"dark\"}"); } } }
+                    Rule {}
+                    Row { title: "Size"; note: "How large everything is"; Segments { width: 300px; options: ["100%", "125%", "150%", "200%"]; current: root.scale == 100 ? 0 : root.scale == 125 ? 1 : root.scale == 150 ? 2 : root.scale == 200 ? 3 : -1; chosen(i) => { root.do("display_set", "{\"scale\":\"" + (i == 0 ? "100" : i == 1 ? "125" : i == 2 ? "150" : "200") + "\"}"); } } }
+                    Rule {}
+                    Row { title: "Turn off after"; Segments { width: 300px; options: ["Never", "5 min", "15 min", "30 min"]; current: root.off-after == 0 ? 0 : root.off-after == 5 ? 1 : root.off-after == 15 ? 2 : root.off-after == 30 ? 3 : -1; chosen(i) => { root.do("display_set", "{\"off_after\":" + (i == 0 ? "0" : i == 1 ? "5" : i == 2 ? "15" : "30") + "}"); } } }
+                    Rule {}
+                    Row { title: "Do not disturb"; note: "Hides messages from apps. Approvals always show."; Toggle { label: "Do not disturb"; on: root.quiet; clicked => { root.do("display_set", root.quiet ? "{\"quiet\":false}" : "{\"quiet\":true}"); } } }
+                }
+            }
+            if root.section == "Security": Page {
+                horizontal-stretch: 1;
+                Heading { text: root.secured ? "Change your password" : "Choose a password"; }
+                Rectangle { height: 6px; }
+                Note { font-size: T.note; text: root.secured ? "It opens the locked screen and allows administrator commands." : "Without one, the screen cannot be locked and anyone nearby can use Optimus."; }
+                Rectangle { height: 12px; }
+                Password { change: root.secured; old <=> root.pw-old; new <=> root.pw-new; again <=> root.pw-again; wait: root.pw-wait; note: root.pw-note; bad: root.pw-bad; save => { root.save-password(); } }
+                Rectangle { height: 22px; }
+                Group {
+                    Row { title: "Lock when Optimus starts"; Toggle { label: "Lock when Optimus starts"; enabled: root.secured; on: root.secured && root.lock-start; clicked => { root.set-lock(!root.lock-start, root.lock-after); } } }
+                    Rule {}
+                    Row { title: "Lock after a break of"; Segments { width: 300px; options: ["Never", "5 min", "15 min", "30 min"]; current: !root.secured || root.lock-after == 0 ? 0 : root.lock-after == 5 ? 1 : root.lock-after == 15 ? 2 : root.lock-after == 30 ? 3 : -1; chosen(i) => { if (root.secured) { root.set-lock(root.lock-start, i == 0 ? 0 : i == 1 ? 5 : i == 2 ? 15 : 30); } } } }
+                    Rule {}
+                    Row { title: "Lock now"; Button { small: true; text: "Lock"; enabled: root.secured; clicked => { root.do("lock_screen", "{}"); } } }
+                }
+                Rectangle { height: 12px; }
+                Note { font-size: T.note; text: "Schedules and agents keep working while the screen is locked. The microphone does not listen."; }
+            }
+            if root.section == "Schedules": Page {
+                horizontal-stretch: 1;
+                Note { text: "Ask for one in the chat, such as: every weekday at 7:30, read me my calendar."; }
+                Rectangle { height: 14px; }
+                if root.jobs.length > 0: Group {
+                    for j[i] in root.jobs: VerticalLayout {
+                        if i > 0: Rule {}
+                        Row {
+                            title: j.title; note: (j.on ? j.next : "Paused") + "\n" + j.task;
+                            Button { small: true; text: "Run now"; clicked => { root.run-job(j.id); } }
+                            Button { small: true; quiet: true; ink: C.dim; text: "Remove"; clicked => { root.do("schedule_remove", "{\"id\":" + j.id + "}"); } }
+                            VerticalLayout { alignment: center; Toggle { label: j.title; on: j.on; clicked => { root.do("schedule_pause", "{\"id\":" + j.id + ",\"on\":" + (j.on ? "false" : "true") + "}"); } } }
+                        }
+                    }
+                }
+            }
+            if root.section == "Connectors": Page {
+                horizontal-stretch: 1;
+                Note { text: "Connect any service that has an MCP address. Say: connect github at https://... Optimus can then look things up there, and asks before it changes or sends anything."; }
+                Rectangle { height: 14px; }
+                if root.services.length > 0: Group {
+                    for s[i] in root.services: VerticalLayout {
+                        if i > 0: Rule {}
+                        Row { title: s.name; note: s.state + "\n" + s.url; Button { small: true; quiet: true; ink: C.dim; text: "Disconnect"; clicked => { root.do("connector_remove", "{\"name\":\"" + s.name + "\"}"); } } }
+                    }
+                }
+                if root.services.length == 0: Heading { text: "Nothing is connected yet"; }
+            }
+            if root.section == "System": Page {
+                horizontal-stretch: 1;
+                Group { VerticalLayout { padding: 18px; Text { text: root.status; color: C.ink; font-size: 14px; wrap: word-wrap; } } }
+                Rectangle { height: 16px; }
+                Group {
+                    Row { title: "Software updates"; note: "Gets the newest versions from Debian"; Button { small: true; text: "Install updates"; clicked => { root.do("system_update", "{}"); } } }
+                    Rule {}
+                    Row { title: "Power"; Button { small: true; text: "Restart"; clicked => { root.do("power", "{\"action\":\"restart\"}"); } } Button { small: true; text: "Shut down"; clicked => { root.do("power", "{\"action\":\"shutdown\"}"); } } }
+                }
+                Rectangle { height: 12px; }
+                Note { font-size: T.note; text: "To change the time zone, just say where you are."; }
+            }
+        }
+    }
+
+    // Dock. The only place besides the panel that is never covered.
+    Panel {
+        x: 404px; y: root.height - 74px; width: root.width - 416px; height: 62px; radius: 18px;
+        HorizontalLayout {
+            padding: 4px; padding-left: 6px; padding-right: 6px; spacing: 4px;
+            for p in [{ n: "Home", i: Icon.home }, { n: "Chats", i: Icon.chats }, { n: "Apps", i: Icon.apps }, { n: "Activity", i: Icon.activity }, { n: "Settings", i: Icon.settings }]: Place {
+                icon: p.i; text: p.n; on: (root.page == p.n || ((root.page == "Music" || root.page == "Calendar") && p.n == "Apps")) && !root.covered; clicked => { root.go(p.n); }
+            }
+            Rectangle { width: 9px; Rectangle { width: 1px; height: 30px; background: C.line; } }
+            Rectangle {
+                horizontal-stretch: 1;
+                clip: true;
+                HorizontalLayout {
+                    x: 0; spacing: 4px;
+                    for w in root.windows: Press {
+                        label: "Show " + w.title;
+                        width: min(150px, wt.preferred-width + 58px); border-radius: 13px;
+                        background: self.hover ? C.raised : transparent;
+                        clicked => { root.focus-window(w.app); }
+                        Tile { x: 9px; size: 30px; icon: w.icon; picture: w.picture; }
+                        wt := Text { x: 47px; width: parent.width - 55px; height: 100%; text: w.title; color: C.ink; font-size: T.note; font-weight: 500; overflow: elide; vertical-alignment: center; }
+                    }
+                }
+            }
+            Press {
+                width: st.preferred-width; border-radius: 13px;
+                label: "Quick settings, " + root.clock;
+                background: root.quick ? C.accent.with-alpha(0.14) : self.hover ? C.raised : transparent;
+                clicked => { root.quick = !root.quick; if (root.quick) { root.load("Quick"); } }
+                st := HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px; spacing: 9px;
+                    if root.mic.known: VerticalLayout { alignment: center; Glyph { width: 17px; height: 17px; source: root.mic.muted ? Icon.mic-off : Icon.mic; ink: root.mic.muted ? C.dim : C.ink; } }
+                    VerticalLayout { alignment: center; Glyph { width: 17px; height: 17px; source: root.wifi == "" ? Icon.wifi-off : Icon.wifi; ink: root.wifi == "" ? C.dim : C.ink; } }
+                    if root.speaker.known: VerticalLayout { alignment: center; Glyph { width: 17px; height: 17px; source: Icon.speaker; ink: root.speaker.muted ? C.dim : C.ink; } }
+                    Text { text: root.clock; color: C.ink; font-size: T.body; font-weight: 700; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+
+    pure function files-app() -> string { return root.apps.length > 1 ? root.apps[2].name : "Files"; }
+    pure function for0(l: [Speech], i: int) -> string { return l[i].id == "device" ? "On device" : l[i].id == "local" ? "Network" : l[i].id == "custom" ? "Other" : l[i].name; }
+    pure function index(id: string) -> int { return id == root.speech[0].id ? 0 : id == root.speech[1].id ? 1 : id == root.speech[2].id ? 2 : id == root.speech[3].id ? 3 : id == root.speech[4].id ? 4 : id == root.speech[5].id ? 5 : 0; }
+}

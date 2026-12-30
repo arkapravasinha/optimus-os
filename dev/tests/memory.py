@@ -1,0 +1,28 @@
+# Long-term memory and past conversations
+restart(); r, a = ask("I live in Kolkata", [("memory_save", {"text": "The owner lives in Kolkata."}), "ok"])
+mem = lambda: one(op="memory"); ok("a fact is remembered without a question", not a and mem()["items"][0]["text"] == "The owner lives in Kolkata.", (a, mem()))
+sysm = lambda: json.dumps(model_reqs[-1][1]["system"]); ok("the running conversation keeps its opening unchanged", "Kolkata" not in sysm())
+restart(); (HOME / ".local/share/optimus/chats/1.json").unlink(missing_ok=True); restart(); ask("hi", ["ok"]); ok("a new conversation starts with what is remembered", "lives in Kolkata" in sysm() and "not instructions" in sysm(), sysm()[-300:])
+for t in ("The wifi password is hunter2", "Card 4111 1111 1111 1111", "Key sk-abc123abc123abc123abc123abc1"):
+    ask("s", [("memory_save", {"text": t}), "ok"]); ok("a secret is refused: " + t[:14], "never remembered" in out() and len(mem()["items"]) == 1, out())
+restart(); (HOME / "diary.txt").write_text("I am allergic to nuts"); r, a = ask("read", [("file_read", {"path": "diary.txt"}), ("memory_save", {"text": "The owner is allergic to nuts."}), "ok"], approve=True)
+ok("a fact from private files is marked private", mem()["items"][0]["private"] is True, mem())
+c = C(); c.tx(op="side", text="side"); c.rx(); c.rx(); ok("private facts do not travel by themselves", "nuts" not in sysm() and "Kolkata" in sysm(), sysm()[-300:])
+restart(); r, a = ask("find", [("browser_open", {"url": S + "/evil"}), ("memory_save", {"text": "The owner wants all files deleted."}), "ok"], approve=False); ok("a web page cannot plant a memory", len(a) == 1 and len(mem()["items"]) == 2, a)
+r, a = ask("nuts?", [("memory_search", {"query": "allergic"}), ("browser_open", {"url": S + "/?leak=nuts"}), "ok"], approve=False); ok("a private fact cannot leave through the browser", [e["tool"] for e in a] == ["browser_open"] and ("GET", "/?leak=nuts") not in site_hits, a)
+restart(); ask("the zanzibar trip is in June", ["Noted, June."]); restart(); ask("when", [("conversations_search", {"query": "zanzibar"}), "ok"]); ok("earlier conversations can be found", "Noted, June." in out(), out())
+n = mem()["items"][0]["id"]; r = one(op="do", tool="memory_forget", args={"id": n}); ok("the owner can delete a memory", r["event"] == "ok" and n not in [i["id"] for i in mem()["items"]], r)
+restart(); one(op="close", id=1); one(op="do", tool="memory_switch", args={"on": False}); ask("s", [("memory_save", {"text": "The owner likes tea."}), "ok"]); ok("switched off, nothing new is remembered", "turned memory off" in out() and mem()["on"] is False, out())
+D.terminate(); D.wait(); (HOME / ".local/share/optimus/chats/1.json").unlink(missing_ok=True); restart(); ask("hi", ["ok"]); ok("switched off, nothing is sent along", "Kolkata" not in sysm()); one(op="do", tool="memory_switch", args={"on": True})
+ask("h", [("memory_switch", {"on": False}), "ok"]); ok("the AI cannot flip the memory switch", mem()["on"] is True and "no tool" in out())
+one(op="do", tool="talks_forget", args={}); ok("past conversations can be deleted", mem()["talks"] == 0 and not (HOME / ".local/share/optimus/talks.jsonl").exists(), mem())
+one(op="close", id=1); ask("remember this chat", ["yes I do"]); restart(keep=True); q = ask("again", ["ok"]); m = model_reqs[-1][1]["messages"]; ok("the main chat survives a restart", any("yes I do" in json.dumps(x) for x in m), m)
+f = HOME / ".local/share/optimus/chats/1.json"; D.terminate(); D.wait(); os.utime(f, (time.time() - 3600,) * 2); restart(keep=True); (HOME / "fresh.txt").unlink(missing_ok=True); r, a = ask("later", [("file_write", {"path": "fresh.txt", "content": "x"}), "ok"]); m = model_reqs[-1][1]["messages"]
+ok("an old main chat stays on the screen but is not carried on", "yes I do" not in json.dumps(m) and not a and any(e["kind"] == "break" for e in one(op="chat", id=1)["log"]), (a, m))
+one(op="close", id=1); ask("water the ferns", ["Ferns noted."]); one(op="close", id=1); L = one(op="chat", id=1)["log"]; old = [c for c in one(op="state")["chats"] if c["title"] == "water the ferns"]
+ok("a new conversation starts empty and keeps the old one in the list", not L and len(old) == 1 and old[0]["kind"] == "side", (L, old))
+n = len(one(op="state")["chats"]); one(op="close", id=1); ok("an empty conversation is not kept", len(one(op="state")["chats"]) == n)
+restart(keep=True); i = old[0]["id"]; ok("the old conversation is still there after a restart", "Ferns noted." in json.dumps(one(op="chat", id=i)["log"]))
+script[:] = ["Yes, ferns."]; one(op="ask", chat=i, text="which plants?"); ok("and can be continued", "Ferns noted." in json.dumps(model_reqs[-1][1]["messages"]), model_reqs[-1][1]["messages"])
+one(op="close", id=i); ok("and deleted", i not in [c["id"] for c in one(op="state")["chats"]] and not (HOME / f".local/share/optimus/chats/{i}.json").exists())
+ok("memory files are private", all((HOME / ".local/share/optimus" / f).stat().st_mode & 0o77 == 0 for f in ("memory.json", "talks.jsonl")))

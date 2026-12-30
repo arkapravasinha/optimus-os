@@ -1,0 +1,19 @@
+[Unit]
+Description=Optimus desktop
+After=systemd-user-sessions.service dbus.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=@USER@
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty-fail
+StandardOutput=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+ExecStart=/usr/local/libexec/optimus-desktop
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

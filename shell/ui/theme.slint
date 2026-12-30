@@ -1,0 +1,86 @@
+// Water and stone from the wallpaper. Yellow is reserved: it appears only when Optimus needs its owner.
+export global C {
+    in property <bool> dark;
+    out property <color> pane: dark ? #13202a : #f6f9f9;
+    out property <color> card: dark ? #1b2b36 : #ffffff;
+    out property <color> raised: dark ? #263a46 : #e7edee;
+    out property <color> line: dark ? #2d424e : #d8e0e2;
+    out property <color> ink: dark ? #eaf1f3 : #11242c;
+    out property <color> dim: dark ? #9fb4bd : #52656d;
+    out property <color> accent: dark ? #8fd0e0 : #12566a;
+    out property <color> on-accent: dark ? #07202a : #ffffff;
+    out property <color> good: dark ? #7fd6a4 : #1b7048;
+    out property <color> bad: dark ? #ff9d8f : #b3261e;
+    out property <color> signal: #ffc700;
+    out property <color> on-signal: #141617;
+}
+export global T {
+    out property <length> small: 12px;
+    out property <length> note: 13px;
+    out property <length> body: 15px;
+    out property <length> title: 18px;
+    out property <length> display: 28px;
+    out property <length> panel: 20px;
+    out property <length> card: 14px;
+    out property <length> radius: 10px;
+    out property <duration> quick: 160ms;
+}
+export global Icon {
+    out property <image> home: @image-url("icons/home.svg");
+    out property <image> chats: @image-url("icons/chats.svg");
+    out property <image> apps: @image-url("icons/apps.svg");
+    out property <image> activity: @image-url("icons/activity.svg");
+    out property <image> settings: @image-url("icons/settings.svg");
+    out property <image> send: @image-url("icons/send.svg");
+    out property <image> stop: @image-url("icons/stop.svg");
+    out property <image> mic: @image-url("icons/mic.svg");
+    out property <image> mic-off: @image-url("icons/mic-off.svg");
+    out property <image> speaker: @image-url("icons/speaker.svg");
+    out property <image> wifi: @image-url("icons/wifi.svg");
+    out property <image> wifi-off: @image-url("icons/wifi-off.svg");
+    out property <image> check: @image-url("icons/check.svg");
+    out property <image> close: @image-url("icons/close.svg");
+    out property <image> plus: @image-url("icons/plus.svg");
+    out property <image> arrow: @image-url("icons/arrow.svg");
+    out property <image> down: @image-url("icons/down.svg");
+    out property <image> right: @image-url("icons/right.svg");
+    out property <image> left: @image-url("icons/left.svg");
+    out property <image> calendar: @image-url("icons/calendar.svg");
+    out property <image> calculator: @image-url("icons/calculator.svg");
+    out property <image> copy: @image-url("icons/copy.svg");
+    out property <image> lock: @image-url("icons/lock.svg");
+    out property <image> power: @image-url("icons/power.svg");
+    out property <image> restart: @image-url("icons/restart.svg");
+    out property <image> moon: @image-url("icons/moon.svg");
+    out property <image> bell: @image-url("icons/bell.svg");
+    out property <image> bluetooth: @image-url("icons/bluetooth.svg");
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> music: @image-url("icons/music.svg");
+    out property <image> play: @image-url("icons/play.svg");
+    out property <image> pause: @image-url("icons/pause.svg");
+    out property <image> next: @image-url("icons/next.svg");
+    out property <image> previous: @image-url("icons/previous.svg");
+    out property <image> browser: @image-url("icons/browser.svg");
+    out property <image> terminal: @image-url("icons/terminal.svg");
+    out property <image> files: @image-url("icons/files.svg");
+    out property <image> text: @image-url("icons/text.svg");
+    out property <image> window: @image-url("icons/window.svg");
+    out property <image> agent: @image-url("icons/agent.svg");
+    out property <image> schedule: @image-url("icons/schedule.svg");
+    out property <image> alert: @image-url("icons/alert.svg");
+    public pure function of(name: string) -> image {
+        if (name == "browser") { return browser; }
+        if (name == "terminal") { return terminal; }
+        if (name == "files") { return files; }
+        if (name == "text") { return text; }
+        if (name == "calendar") { return calendar; }
+        if (name == "calculator") { return calculator; }
+        if (name == "music") { return music; }
+        if (name == "agent") { return agent; }
+        if (name == "schedule") { return schedule; }
+        if (name == "alert") { return alert; }
+        if (name == "chats") { return chats; }
+        if (name == "activity") { return activity; }
+        return window;
+    }
+}

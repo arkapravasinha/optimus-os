@@ -1,0 +1,16 @@
+# Try Optimus OS without a Raspberry Pi: docker compose up --build, then open http://localhost:6080
+services:
+  optimus:
+    build: { context: ., dockerfile: try/Dockerfile }
+    image: ${OPTIMUS_IMAGE:-ghcr.io/arkapravasinha/optimus-os:latest}
+    # Reachable from this computer only.
+    ports: ["127.0.0.1:${PORT:-6080}:6080"]
+    environment: { PORT: "${PORT:-6080}", TZ: "${TZ:-UTC}" }
+    # The browser and the shell tool build their own sandboxes, which containers block unless told otherwise.
+    cap_add: [SYS_ADMIN]
+    security_opt: ["seccomp=unconfined", "apparmor=unconfined", "systempaths=unconfined"]
+    shm_size: 512m
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["home:/home/optimus"]
+volumes:
+  home:

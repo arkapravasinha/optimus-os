@@ -1,0 +1,9 @@
+# Window frames in the colours of the Optimus desktop, the same in both themes.
+border.width: 0
+window.titlebar.padding.height: 4
+window.active.title.bg.color: #1b2b36
+window.inactive.title.bg.color: #1b2b36
+window.active.label.text.color: #eaf1f3
+window.inactive.label.text.color: #9fb4bd
+window.active.button.unpressed.image.color: #eaf1f3
+window.inactive.button.unpressed.image.color: #9fb4bd

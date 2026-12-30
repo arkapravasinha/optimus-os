@@ -1,0 +1,7 @@
+[Unit]
+Description=Optimus screen
+
+[Service]
+ExecStart=/usr/local/bin/optimus-shell
+Restart=always
+RestartSec=1

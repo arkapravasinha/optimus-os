@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core><decoration>server</decoration><gap>0</gap></core>
+  <!-- Keeps apps clear of the control plane on the left. -->
+  <margin top="0" bottom="80" left="404" right="0" />
+  <!-- No default shortcuts: some of them open a terminal. -->
+  <keyboard>
+    <keybind key="A-F4"><action name="Close" /></keybind>
+    <keybind key="A-Tab"><action name="NextWindow" /></keybind>
+  </keyboard>
+  <mouse><context name="Root" /></mouse>
+  <windowRules>
+    <windowRule identifier="optimus-shell" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
+      <action name="ToggleAlwaysOnBottom" />
+    </windowRule>
+    <windowRule identifier="*hromium*" serverDecoration="no" />
+    <!-- Apps fill the space beside the control plane. Dialogs keep their size. -->
+    <windowRule identifier="*" type="normal"><action name="Maximize" /></windowRule>
+  </windowRules>
+</labwc_config>

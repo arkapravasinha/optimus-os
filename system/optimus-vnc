@@ -1,0 +1,14 @@
+#!/bin/sh
+# Shares the screen on a private socket that can only be reached by logging in over SSH.
+# A Mac wants a sign-in too, so a random password is made on first use. The relay checks it (core/src/screen.rs).
+set -eu; umask 077
+C=$HOME/.config/optimus/vnc; S=$XDG_RUNTIME_DIR/optimus-vnc.sock; I=$XDG_RUNTIME_DIR/optimus-screen.sock
+if [ ! -s "$C" ]; then
+  mkdir -p "${C%/*}"; printf 'password=%s\n' "$(head -c 6 /dev/urandom | base64 | tr '/+' 'xy')" > "$C"
+fi
+rm -f "$S" "$I"; optimus screen-relay "$S" "$I" "$C" & R=$!
+trap 'kill $R 2>/dev/null' EXIT; trap 'exit 0' INT TERM
+wayvnc -C /dev/null -u "$I" & W=$!
+# Neither is of use without the other, and systemd starts both again.
+while kill -0 $R 2>/dev/null && kill -0 $W 2>/dev/null; do sleep 2 & wait $!; done
+kill $W 2>/dev/null; exit 1

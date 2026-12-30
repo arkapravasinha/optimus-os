@@ -1,0 +1,14 @@
+# Optimus OS setup. Fill in what you need, save, and put the card in the Pi.
+# It is read at start-up. Passwords are removed from this file once they are used.
+# Only wifi_name and wifi_password are needed on a Wi-Fi network.
+wifi_name=
+wifi_password=
+# Two letters, such as IN or DE.
+wifi_country=
+# Such as Asia/Kolkata.
+timezone=
+# Your public SSH key, to reach the Pi from another computer.
+ssh_key=
+# Password that opens the locked screen and allows administrator commands; the account is called optimus.
+# Leave it empty to choose one on the screen at the first start.
+password=

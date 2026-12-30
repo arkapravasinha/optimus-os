@@ -1,0 +1,6 @@
+dist
+target
+.git
+docs
+**/.DS_Store
+**/__pycache__

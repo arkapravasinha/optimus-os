@@ -1,0 +1,8 @@
+# Without a keyboard plugged in, each remote sign-in would add and remove the only one, and apps can miss its return.
+# So one that presses nothing is always there. Each step waits an hour; there are enough for a year.
+(while :; do wtype $(yes -- '-s 3600000' | head -n 8800); sleep 1; done) &
+systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP
+mako -c /usr/local/share/optimus/mako &
+# Tells the service that the screen just came on, so it locks before showing anything. A lock that is already there stays.
+[ -e "$XDG_RUNTIME_DIR/optimus-locked" ] || echo start > "$XDG_RUNTIME_DIR/optimus-locked"
+systemctl --user restart optimusd optimus-shell optimus-vnc

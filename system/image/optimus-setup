@@ -1,0 +1,28 @@
+#!/bin/sh
+# Applies /boot/firmware/optimus-setup.txt. Runs as root before the network and desktop start.
+set -u; umask 077
+F=/boot/firmware/optimus-setup.txt; S=/var/lib/optimus-setup; mkdir -p $S
+if [ ! -e $S/grown ]; then
+  # The image is small; use the whole card.
+  P=$(findmnt -no SOURCE /); D=/dev/$(lsblk -no PKNAME "$P"); growpart "$D" "$(cat /sys/class/block/"${P##*/}"/partition)"; resize2fs "$P" && touch $S/grown
+fi
+ls /etc/ssh/ssh_host_*_key >/dev/null 2>&1 || ssh-keygen -A
+[ -f $F ] || exit 0
+get() { tr -d '\r' < $F | sed -n "s/^$1=//p" | head -n 1; }
+N=$(get wifi_name); W=$(get wifi_password); C=$(get wifi_country); T=$(get timezone); K=$(get ssh_key); P=$(get password)
+[ -n "$N$W$C$T$K$P" ] || exit 0
+case $C in [A-Za-z][A-Za-z])
+  C=$(echo "$C" | tr a-z A-Z); iw reg set "$C"
+  sed -i "s/ cfg80211.ieee80211_regdom=[A-Z]*//; s/\$/ cfg80211.ieee80211_regdom=$C/" /boot/firmware/cmdline.txt;;
+esac
+if [ -n "$N" ]; then
+  if [ -n "$W" ]; then set -- wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$W"; else set --; fi
+  nmcli --offline connection add type wifi con-name setup ssid "$N" "$@" > $S/wifi && install -m 600 $S/wifi /etc/NetworkManager/system-connections/setup.nmconnection; rm -f $S/wifi
+fi
+case $T in ''|*..*|/*) ;; *) [ -f "/usr/share/zoneinfo/$T" ] && ln -sf "/usr/share/zoneinfo/$T" /etc/localtime;; esac
+if [ -n "$K" ]; then
+  H=/home/optimus/.ssh; install -d -m 700 -o optimus -g optimus $H; touch $H/authorized_keys
+  grep -qxF "$K" $H/authorized_keys || echo "$K" >> $H/authorized_keys; chown optimus:optimus $H/authorized_keys; chmod 600 $H/authorized_keys
+fi
+[ -z "$P" ] || printf 'optimus:%s\n' "$P" | chpasswd
+cp /usr/local/share/optimus/optimus-setup.txt $F; sync

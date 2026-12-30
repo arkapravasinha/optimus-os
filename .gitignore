@@ -1,0 +1,6 @@
+target/
+dist/
+.DS_Store
+__pycache__/
+# Drafts for blogs and social media. Never published from here.
+private/

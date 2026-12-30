@@ -1,0 +1,12 @@
+[Unit]
+Description=Optimus service
+
+[Service]
+ExecStart=/usr/local/bin/optimusd
+Restart=always
+RestartSec=1
+# Includes the browser and apps, so a heavy page cannot take the whole device down.
+MemoryHigh=1100M
+MemoryMax=1400M
+TasksMax=1500
+OOMPolicy=continue

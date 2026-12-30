@@ -1,0 +1,7 @@
+[Unit]
+Description=Optimus remote screen
+
+[Service]
+ExecStart=/usr/local/libexec/optimus-vnc
+Restart=always
+RestartSec=1

@@ -1,0 +1,346 @@
+import { C, T, Icon } from "theme.slint";
+export struct Step { text: string, state: string }
+export struct Entry { kind: string, text: string, steps: [Step] }
+
+export component Glyph inherits Image {
+    in property <color> ink: C.ink;
+    width: 20px; height: 20px;
+    colorize: ink;
+}
+
+export component Rule inherits Rectangle { height: 1px; background: C.line; }
+
+// A surface that floats above the wallpaper. The shadow is a stretched picture, which costs almost nothing to draw.
+export component Panel inherits Rectangle {
+    in property <length> radius: T.panel;
+    in property <brush> fill: C.pane;
+    Image { x: -40px; y: -32px; width: parent.width + 80px; height: parent.height + 80px; source: @image-url("shadow.png", nine-slice(70)); opacity: C.dark ? 1 : 0.75; }
+    Rectangle { border-radius: root.radius; background: root.fill; border-width: C.dark ? 1px : 0px; border-color: #ffffff14; }
+    @children
+}
+
+// Pointer, keyboard, focus ring and accessibility, shared by everything that can be pressed.
+export component Press inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <color> ring: C.accent;
+    out property <bool> hover: t.has-hover;
+    out property <bool> down: t.pressed;
+    callback clicked;
+    // Where it was pressed, for bars.
+    out property <length> touch-x: t.mouse-x;
+    border-radius: T.radius;
+    border-width: f.has-focus ? 2px : 0px;
+    border-color: ring;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    t := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    f := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == Key.Space) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    @children
+}
+
+export component Button inherits Press {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> quiet;
+    in property <bool> small;
+    in property <color> fill: primary ? C.accent : quiet ? transparent : C.raised;
+    in property <color> ink: primary ? C.on-accent : C.ink;
+    label: text;
+    height: small ? 34px : 44px;
+    border-radius: self.height / 2;
+    min-width: l.preferred-width + (small ? 28px : 40px);
+    background: !self.enabled ? C.raised : self.down ? fill.mix(C.dim, 70%) : self.hover ? (quiet ? C.raised : fill.mix(C.dim, 86%)) : fill;
+    animate background { duration: T.quick; easing: ease-out; }
+    l := Text { text: root.text; color: root.enabled ? root.ink : C.dim; font-size: root.small ? T.note : T.body; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+}
+
+// A round button with a picture only.
+export component Round inherits Press {
+    in property <image> icon;
+    in property <color> fill: transparent;
+    in property <color> ink: C.ink;
+    in property <length> size: 40px;
+    width: size; height: size; border-radius: size / 2;
+    background: self.down ? C.line : self.hover && fill.alpha == 0 ? C.raised : fill;
+    animate background { duration: T.quick; }
+    Glyph { source: root.icon; ink: root.ink; width: min(20px, root.size * 0.5); height: self.width; }
+}
+
+export component Segments inherits Rectangle {
+    in property <[string]> options;
+    in property <int> current;
+    callback chosen(int);
+    height: 40px;
+    border-radius: T.radius + 2px;
+    background: C.raised;
+    HorizontalLayout {
+        padding: 3px;
+        for o[i] in root.options: Press {
+            label: o;
+            horizontal-stretch: 1;
+            background: root.current == i ? C.card : transparent;
+            animate background { duration: T.quick; }
+            accessible-checkable: true;
+            accessible-checked: root.current == i;
+            clicked => { root.chosen(i); }
+            Text { width: 100%; height: 100%; text: o; color: root.current == i ? C.ink : C.dim; font-size: T.note; font-weight: root.current == i ? 700 : 500; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+}
+
+export component Input inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> secret;
+    in-out property <string> text <=> i.text;
+    out property <bool> focused: i.has-focus;
+    callback accepted;
+    height: 44px;
+    border-radius: T.radius + 2px;
+    background: C.card;
+    border-width: i.has-focus ? 2px : 1px;
+    border-color: i.has-focus ? C.accent : C.line;
+    forward-focus: i;
+    clip: true;
+    i := TextInput {
+        x: 14px; width: parent.width - 28px; height: 100%;
+        color: C.ink; font-size: T.body; vertical-alignment: center; single-line: true;
+        input-type: root.secret ? InputType.password : InputType.text;
+        selection-background-color: C.accent.with-alpha(0.35);
+        accessible-role: text-input;
+        accessible-label: root.label;
+        accepted => { root.accepted(); }
+    }
+    if i.text == "": Text { x: 14px; width: parent.width - 28px; height: 100%; text: root.hint; color: C.dim; font-size: T.body; vertical-alignment: center; overflow: elide; }
+}
+
+// Where the owner writes or speaks. Grows with the text, and turns into a sound meter while listening.
+export component Composer inherits Rectangle {
+    in property <string> hint;
+    in property <bool> working;
+    in property <bool> can-listen;
+    in property <string> voice: "idle";
+    in property <[float]> levels;
+    in-out property <string> text <=> i.text;
+    callback send(string);
+    callback stop();
+    callback listen();
+    callback hush();
+    property <bool> hears: voice == "listening" || voice == "hearing";
+    height: hears ? 54px : clamp(i.preferred-height + 30px, 54px, 134px);
+    border-radius: 27px;
+    background: C.card;
+    border-width: i.has-focus || hears ? 2px : 1px;
+    border-color: i.has-focus || hears ? C.accent : C.line;
+    animate border-color { duration: T.quick; }
+    forward-focus: i;
+    function go() { if (i.text != "") { root.send(i.text); i.text = ""; } else if (root.working) { root.stop(); } }
+    Rectangle {
+        x: 20px; y: 15px; width: parent.width - 20px - (root.can-listen ? 100px : 58px); height: parent.height - 30px;
+        visible: !root.hears;
+        clip: true;
+        i := TextInput {
+            y: min(0px, parent.height - self.height); width: parent.width; height: max(parent.height, self.preferred-height);
+            color: C.ink; font-size: T.body; wrap: word-wrap; single-line: false; vertical-alignment: center;
+            selection-background-color: C.accent.with-alpha(0.35);
+            accessible-role: text-input;
+            accessible-label: root.hint;
+            key-pressed(e) => {
+                if (e.text == Key.Return && !e.modifiers.shift) { if (self.text != "") { root.go(); } return accept; }
+                reject
+            }
+        }
+        if i.text == "": Text { x: 0; height: 100%; text: root.hint; color: C.dim; font-size: T.body; vertical-alignment: center; }
+    }
+    if root.hears: Rectangle {
+        x: 54px; width: parent.width - 108px; height: parent.height;
+        if root.voice == "listening": Rectangle {
+            meter := Rectangle {
+                for v[n] in root.levels: Rectangle {
+                    x: n * (meter.width / root.levels.length); width: 3px; border-radius: 1.5px;
+                    height: 4px + 28px * v; background: C.accent;
+                }
+            }
+        }
+        if root.voice == "hearing": Text { text: "Working out what you said"; color: C.dim; font-size: T.note; }
+    }
+    if root.hears: Round { x: 7px; y: parent.height - 47px; label: "Cancel"; icon: Icon.close; ink: C.dim; clicked => { root.hush(); } }
+    if root.can-listen && !root.hears: Round { x: parent.width - 90px; y: parent.height - 47px; label: "Speak"; icon: Icon.mic; ink: C.accent; clicked => { root.listen(); } }
+    Round {
+        property <bool> stops: root.working && i.text == "" && !root.hears;
+        x: parent.width - 47px; y: parent.height - 47px;
+        label: root.hears ? "Done speaking" : stops ? "Stop" : "Send";
+        enabled: stops || i.text != "" || root.voice == "listening";
+        fill: self.enabled ? C.accent : C.raised;
+        ink: self.enabled ? C.on-accent : C.dim;
+        icon: root.hears ? Icon.check : stops ? Icon.stop : Icon.send;
+        clicked => { if (root.hears) { root.listen(); } else { root.go(); } }
+    }
+}
+
+// Three dots that breathe while an answer is on its way.
+component Thinking inherits Rectangle {
+    width: 58px; height: 36px; border-radius: 18px; background: C.raised;
+    accessible-role: text; accessible-label: "Optimus is thinking";
+    for n in 3: Rectangle {
+        x: 16px + n * 10px; width: 6px; height: 6px; border-radius: 3px; background: C.accent;
+        opacity: 0.35 + 0.65 * max(0, sin(mod(animation-tick() / 1ms, 1200) * 0.3deg - n * 50deg));
+    }
+}
+
+// What Optimus did, folded into one line. Opens to show every step.
+component Steps inherits Rectangle {
+    in property <[Step]> steps;
+    in property <bool> live;
+    property <bool> open;
+    property <int> n: steps.length;
+    property <string> now: steps[n - 1].state;
+    height: l.preferred-height;
+    l := VerticalLayout {
+        alignment: start;
+        head := Press {
+            height: 32px; border-radius: 16px;
+            width: min(root.width, ht.preferred-width + (root.n > 1 ? 68px : 44px));
+            background: self.hover ? C.line : C.raised;
+            label: (root.live || root.n == 1 ? root.steps[root.n - 1].text : root.n + " steps") + (root.open ? ", shown" : "");
+            enabled: root.n > 1;
+            clicked => { root.open = !root.open; }
+            if root.live && root.now == "ok": Rectangle { x: 13px; width: 8px; height: 8px; border-radius: 4px; background: C.accent; opacity: 0.4 + 0.6 * abs(sin(mod(animation-tick() / 1ms, 1400) / 1400 * 180deg)); }
+            if !(root.live && root.now == "ok"): Glyph { x: 10px; width: 14px; height: 14px; source: root.now == "ok" ? Icon.check : Icon.close; ink: root.now == "ok" ? C.good : root.now == "failed" ? C.bad : C.dim; }
+            ht := Text { x: 31px; width: parent.width - (root.n > 1 ? 58px : 42px); height: 100%; text: root.live || root.n == 1 ? root.steps[root.n - 1].text : root.n + " steps"; color: C.ink; font-size: T.note; font-weight: 500; vertical-alignment: center; overflow: elide; }
+            if root.n > 1: Glyph { x: parent.width - 25px; width: 14px; height: 14px; source: root.open ? Icon.down : Icon.right; ink: C.dim; }
+        }
+        if root.open: VerticalLayout {
+            padding-top: 8px; padding-left: 10px; spacing: 7px;
+            for s in root.steps: HorizontalLayout {
+                spacing: 9px;
+                VerticalLayout { width: 13px; padding-top: 3px; alignment: start; Glyph { width: 13px; height: 13px; source: s.state == "ok" ? Icon.check : Icon.close; ink: s.state == "failed" ? C.bad : s.state == "ok" ? C.good : C.dim; } }
+                Text { width: root.width - 34px; text: s.text; color: s.state == "failed" ? C.bad : C.dim; font-size: T.note; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+// A conversation: the owner on the right, Optimus on the left.
+export component Record inherits Flickable {
+    in property <[Entry]> log;
+    in property <bool> working;
+    // Fixed, because lines wrap to it.
+    in property <length> column: 348px;
+    callback copy(string);
+    callback say(string);
+    property <string> last: log.length > 0 ? log[log.length - 1].kind : "";
+    content-width: column;
+    content-height: max(self.height, list.preferred-height);
+    changed content-height => { self.content-y = min(0px, self.height - self.content-height); }
+    changed height => { self.content-y = min(0px, self.height - self.content-height); }
+    list := VerticalLayout {
+        width: root.column;
+        alignment: start;
+        for e[i] in root.log: VerticalLayout {
+            alignment: start;
+            padding-top: i == 0 ? 0px : e.kind == "you" ? 20px : 10px;
+            if e.kind == "you": Rectangle {
+                height: b.height;
+                b := Rectangle {
+                    x: parent.width - self.width;
+                    width: min(root.column * 0.84, yt.preferred-width + 32px); height: yt.preferred-height + 20px;
+                    border-radius: 18px; border-bottom-right-radius: 6px;
+                    background: C.accent;
+                    yt := Text { x: 16px; y: 10px; width: parent.width - 32px; text: e.text; color: C.on-accent; font-size: T.body; wrap: word-wrap; }
+                }
+            }
+            if e.kind == "break" && i > 0: HorizontalLayout {
+                spacing: 12px; height: 30px;
+                VerticalLayout { alignment: center; Rule {} }
+                Text { text: "New conversation"; color: C.dim; font-size: T.small; vertical-alignment: center; }
+                VerticalLayout { alignment: center; Rule {} }
+            }
+            if e.kind == "steps": Steps { width: root.column; steps: e.steps; live: root.working && i == root.log.length - 1; }
+            if e.kind == "alert" || e.kind == "bad": Rectangle {
+                height: at.preferred-height + 24px; border-radius: T.card; background: e.kind == "bad" ? C.bad.with-alpha(0.12) : C.raised;
+                Glyph { x: 14px; y: 13px; width: 18px; height: 18px; source: e.kind == "bad" ? Icon.close : Icon.bell; ink: e.kind == "bad" ? C.bad : C.accent; }
+                at := Text { x: 42px; y: 12px; width: parent.width - 56px; text: e.text; color: C.ink; font-size: T.body; wrap: word-wrap; }
+            }
+            if e.kind != "you" && e.kind != "steps" && e.kind != "alert" && e.kind != "bad" && e.kind != "break": Text {
+                width: root.column;
+                text: e.text;
+                color: e.kind == "note" ? C.dim : C.ink;
+                font-size: T.body;
+                wrap: word-wrap;
+            }
+            if e.kind == "answer" && i == root.log.length - 1: HorizontalLayout {
+                alignment: start; padding-top: 4px; spacing: 2px;
+                Rectangle { width: 0px; }
+                Round { size: 32px; label: "Copy this answer"; icon: Icon.copy; ink: C.dim; clicked => { root.copy(e.text); } }
+                Round { size: 32px; label: "Read this answer aloud"; icon: Icon.speaker; ink: C.dim; clicked => { root.say(e.text); } }
+            }
+        }
+        if root.working && root.last != "live" && root.last != "steps": HorizontalLayout { padding-top: 12px; alignment: start; Thinking {} }
+    }
+}
+
+export component Toggle inherits Press {
+    in property <bool> on;
+    width: 46px; height: 28px; border-radius: 14px;
+    background: on ? C.accent : C.line;
+    animate background { duration: T.quick; }
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: on;
+    Rectangle { x: root.on ? 21px : 3px; y: 3px; width: 22px; height: 22px; border-radius: 11px; background: root.on ? C.on-accent : C.card; animate x { duration: T.quick; easing: ease-out; } }
+}
+
+// A small picture on a coloured tile. Installed apps bring their own picture.
+export component Tile inherits Rectangle {
+    in property <string> icon;
+    in property <image> picture;
+    in property <length> size: 44px;
+    width: size; height: size; border-radius: size * 0.27;
+    property <bool> own: picture.width == 0;
+    background: !own ? transparent : icon == "browser" ? #1f6fb2 : icon == "terminal" ? (C.dark ? #3d5563 : #22313a) : icon == "calculator" ? #8a6516 : icon == "files" ? #23806f : icon == "text" ? #a5533f : icon == "music" ? #7a3f6d : icon == "agent" ? #6b5a2f : icon == "schedule" || icon == "calendar" ? #44638a : #52656d;
+    if root.own: Glyph { width: root.size * 0.54; height: self.width; source: Icon.of(root.icon); ink: #ffffff; }
+    if !root.own: Image { width: root.size; height: root.size; source: root.picture; image-fit: contain; }
+}
+
+export component Heading inherits Text { color: C.ink; font-size: T.title; font-weight: 700; wrap: word-wrap; accessible-role: text; }
+export component Note inherits Text { color: C.dim; font-size: 14px; wrap: word-wrap; }
+export component Label inherits Text { color: C.dim; font-size: T.note; font-weight: 600; }
+
+// One line of a settings list: words on the left, a control on the right.
+export component Row inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    min-height: 60px;
+    HorizontalLayout {
+        padding-left: 18px; padding-right: 18px; padding-top: 11px; padding-bottom: 11px; spacing: 14px;
+        VerticalLayout {
+            horizontal-stretch: 1; alignment: center; spacing: 2px;
+            Text { text: root.title; color: C.ink; font-size: T.body; font-weight: 600; overflow: elide; }
+            if root.note != "": Text { text: root.note; color: C.dim; font-size: T.note; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; HorizontalLayout { alignment: end; spacing: 8px; @children } }
+    }
+}
+export component Group inherits Rectangle {
+    background: C.card; border-radius: T.card;
+    border-width: 1px; border-color: C.line;
+    VerticalLayout { @children }
+}
+
+export component Page inherits Flickable {
+    in property <length> column: self.width - 56px;
+    content-width: self.width;
+    content-height: l.preferred-height;
+    l := VerticalLayout { x: 28px; width: root.column; alignment: start; padding-top: 24px; padding-bottom: 28px; @children }
+}

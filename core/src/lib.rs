@@ -1,0 +1,24 @@
+//! Optimus core: every action the AI takes goes through [`control::Control`].
+pub mod agent;
+pub mod ax;
+pub mod browser;
+pub mod calendar;
+pub mod cdp;
+pub mod config;
+pub mod connect;
+pub mod control;
+pub mod fast;
+pub mod gate;
+pub mod llm;
+pub mod memory;
+pub mod models;
+pub mod music;
+pub mod dbus;
+pub mod net;
+pub mod schedule;
+pub mod screen;
+pub mod system;
+pub mod tasks;
+pub mod tools;
+pub mod util;
+pub mod voice;

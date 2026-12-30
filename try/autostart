@@ -1,0 +1,10 @@
+wlr-randr --output HEADLESS-1 --custom-mode "${SCREEN:-1920x1080}"
+export PATH="/usr/local/bin:$PATH"
+# Without a speaker, sound goes to one that plays nothing and never sleeps, so volume and music controls work.
+pipewire & sleep .3; wireplumber &
+pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=speaker node.description="Speaker" media.class=Audio/Sink object.linger=true session.suspend-timeout-seconds=0 node.always-process=true audio.position=[FL FR] }' >/dev/null 2>&1
+mako -c /usr/local/share/optimus/mako &
+again() { while :; do "$@"; sleep 1; done; }
+again optimusd &
+again optimus-shell &
+rm -f "$XDG_RUNTIME_DIR/screen.sock"; again wayvnc -C /dev/null -u "$XDG_RUNTIME_DIR/screen.sock" &
