@@ -6,7 +6,7 @@
 dev/release.sh
 ```
 
-It writes everything to give to others into `dist/release/`. Pushing a tag such as `v0.1.1` does the same on GitHub and publishes it:
+It writes everything to give to others into `dist/release/`. GitHub does the same for every release, see [Versions and releases](#versions-and-releases):
 
 | File | For |
 |---|---|
